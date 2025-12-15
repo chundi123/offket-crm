@@ -1,0 +1,12 @@
+﻿target/
+.git/
+*.md
+*.log
+.idea/
+.vscode/
+*.iml
+node_modules/
+frontend/node_modules/
+.env
+.env.*
+!src/main/resources/application-prod.yml

@@ -1,0 +1,11 @@
+﻿{
+    "build":  {
+                  "builder":  "NIXPACKS"
+              },
+    "$schema":  "https://railway.app/railway.schema.json",
+    "deploy":  {
+                   "restartPolicyMaxRetries":  10,
+                   "startCommand":  "java -jar target/crm-0.0.1-SNAPSHOT.jar --spring.profiles.active=prod",
+                   "restartPolicyType":  "ON_FAILURE"
+               }
+}
