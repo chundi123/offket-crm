@@ -1,0 +1,116 @@
+import React, { useEffect, useState } from 'react';
+import { SunIcon, MoonIcon } from '@heroicons/react/24/outline';
+
+/**
+ * ThemeSwitcher Component
+ * Toggle between light and dark themes with system preference detection
+ */
+const ThemeSwitcher = ({ className = '' }) => {
+  const [theme, setTheme] = useState('light');
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    // Check for saved theme preference or default to system preference
+    const savedTheme = localStorage.getItem('theme');
+    const systemPreference = window.matchMedia('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light';
+    const initialTheme = savedTheme || systemPreference;
+    
+    setTheme(initialTheme);
+    applyTheme(initialTheme);
+    
+    // Listen for storage changes (sync across tabs)
+    const handleStorageChange = (e) => {
+      if (e.key === 'theme') {
+        const newTheme = e.newValue || systemPreference;
+        setTheme(newTheme);
+        applyTheme(newTheme);
+      }
+    };
+    
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
+  }, []);
+
+  useEffect(() => {
+    if (!mounted) return;
+
+    // Listen for system theme changes
+    const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e) => {
+      if (!localStorage.getItem('theme')) {
+        const newTheme = e.matches ? 'dark' : 'light';
+        setTheme(newTheme);
+        applyTheme(newTheme);
+      }
+    };
+
+    mediaQuery.addEventListener('change', handleChange);
+    return () => mediaQuery.removeEventListener('change', handleChange);
+  }, [mounted]);
+
+  const applyTheme = (newTheme) => {
+    const root = document.documentElement;
+    const html = document.querySelector('html');
+    const target = html || root;
+    
+    // Remove both classes first to avoid conflicts
+    target.classList.remove('dark', 'light');
+    
+    if (newTheme === 'dark') {
+      target.classList.add('dark');
+    } else {
+      target.classList.remove('dark');
+    }
+    
+    // Force a reflow to ensure styles are applied
+    void target.offsetHeight;
+  };
+
+  const toggleTheme = () => {
+    const newTheme = theme === 'light' ? 'dark' : 'light';
+    setTheme(newTheme);
+    localStorage.setItem('theme', newTheme);
+    applyTheme(newTheme);
+    // Dispatch custom event to sync across components in the same tab
+    window.dispatchEvent(new StorageEvent('storage', { key: 'theme', newValue: newTheme }));
+  };
+
+  // Prevent hydration mismatch
+  if (!mounted) {
+    return (
+      <div className={`w-10 h-10 rounded-lg ${className}`} />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleTheme();
+      }}
+      className={`
+        p-2 rounded-lg transition-colors
+        bg-gray-100 dark:bg-gray-800
+        text-gray-700 dark:text-gray-300
+        hover:bg-gray-200 dark:hover:bg-gray-700
+        focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2
+        ${className}
+      `}
+      aria-label={`Switch to ${theme === 'light' ? 'dark' : 'light'} theme`}
+    >
+      {theme === 'light' ? (
+        <MoonIcon className="w-5 h-5" />
+      ) : (
+        <SunIcon className="w-5 h-5" />
+      )}
+    </button>
+  );
+};
+
+export default ThemeSwitcher;
+

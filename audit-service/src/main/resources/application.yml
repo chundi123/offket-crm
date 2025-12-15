@@ -1,0 +1,81 @@
+spring:
+  application:
+    name: audit-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/audit_service?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: root
+    password: chandra@123
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQLDialect
+    open-in-view: false
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: audit-service-group
+      auto-offset-reset: earliest
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+
+server:
+  port: 8091
+
+security:
+  jwt:
+    secret: "offket-audit-service-2025-strong-secret-key-change-on-deploy"
+    access-token-validity-ms: 3600000
+
+# Kafka Topics
+kafka:
+  topics:
+    audit-log: audit-log-events
+    login-event: login-events
+    data-change: data-change-events
+    admin-action: admin-action-events
+    payment-action: payment-action-events
+
+# Audit Configuration
+audit:
+  retention:
+    days: 365
+  batch:
+    size: 100
+    interval-seconds: 60
+  login:
+    track-failed-attempts: true
+    track-successful-logins: true
+  data-change:
+    track-all-changes: true
+    sensitive-fields: password,ssn,creditCard,apiKey
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    fetch-registry: true
+    register-with-eureka: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 30
+    lease-expiration-duration-in-seconds: 90
+
+logging:
+  level:
+    root: INFO
+    com.offket.auditservice: DEBUG
+

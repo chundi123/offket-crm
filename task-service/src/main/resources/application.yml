@@ -1,0 +1,88 @@
+spring:
+  application:
+    name: task-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/task_service?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: root
+    password: chandra@123
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQLDialect
+    open-in-view: false
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${MAIL_USERNAME:your-email@gmail.com}
+    password: ${MAIL_PASSWORD:your-password}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: task-service-group
+      auto-offset-reset: earliest
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+
+server:
+  port: 8087
+
+security:
+  jwt:
+    secret: "offket-task-service-2025-strong-secret-key-change-on-deploy"
+    access-token-validity-ms: 3600000
+
+calendar:
+  google:
+    enabled: ${GOOGLE_CALENDAR_ENABLED:false}
+    client-id: ${GOOGLE_CLIENT_ID:}
+    client-secret: ${GOOGLE_CLIENT_SECRET:}
+    redirect-uri: ${GOOGLE_REDIRECT_URI:http://localhost:8087/oauth2/callback/google}
+  outlook:
+    enabled: ${OUTLOOK_CALENDAR_ENABLED:false}
+    client-id: ${OUTLOOK_CLIENT_ID:}
+    client-secret: ${OUTLOOK_CLIENT_SECRET:}
+    tenant-id: ${OUTLOOK_TENANT_ID:}
+    redirect-uri: ${OUTLOOK_REDIRECT_URI:http://localhost:8087/oauth2/callback/outlook}
+
+reminders:
+  enabled: true
+  check-interval-ms: 300000
+  default-reminder-minutes: 60
+  overdue-check-interval-ms: 3600000
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    fetch-registry: true
+    register-with-eureka: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 30
+    lease-expiration-duration-in-seconds: 90
+
+logging:
+  level:
+    root: INFO
+    com.offket.taskservice: DEBUG
+

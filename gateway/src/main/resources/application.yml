@@ -1,0 +1,220 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: api-gateway
+  main:
+    allow-bean-definition-overriding: true
+  cloud:
+    compatibility-verifier:
+      enabled: false
+    gateway:
+      # CRITICAL FIX: Global timeout configuration
+      httpclient:
+        connect-timeout: 5000 # 5 seconds connection timeout
+        response-timeout: 10s # 10 seconds response timeout
+      routes:
+        - id: crm-service
+          uri: lb://crm-service
+          predicates:
+            - Path=/api/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: crmCircuitBreaker
+                fallbackUri: forward:/fallback/crm
+            
+        - id: user-service
+          uri: lb://user-service
+          predicates:
+            - Path=/api/users/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: userCircuitBreaker
+                fallbackUri: forward:/fallback/user
+            - name: Retry
+              args:
+                retries: 3
+                statuses: BAD_GATEWAY
+                
+        - id: auth-service
+          uri: lb://auth-service
+          predicates:
+            - Path=/api/auth/**
+          filters:
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: authCircuitBreaker
+                fallbackUri: forward:/fallback/auth
+            
+        - id: lead-service
+          uri: lb://lead-service
+          predicates:
+            - Path=/api/leads/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: leadCircuitBreaker
+                fallbackUri: forward:/fallback/lead
+            
+        - id: deal-service
+          uri: lb://deal-service
+          predicates:
+            - Path=/api/deals/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: dealCircuitBreaker
+                fallbackUri: forward:/fallback/deal
+            
+        - id: contact-service
+          uri: lb://contact-service
+          predicates:
+            - Path=/api/contacts/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: contactCircuitBreaker
+                fallbackUri: forward:/fallback/contact
+            
+        - id: task-service
+          uri: lb://task-service
+          predicates:
+            - Path=/api/tasks/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: taskCircuitBreaker
+                fallbackUri: forward:/fallback/task
+            
+        - id: ticket-service
+          uri: lb://ticket-service
+          predicates:
+            - Path=/api/tickets/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: ticketCircuitBreaker
+                fallbackUri: forward:/fallback/ticket
+            
+        - id: report-service
+          uri: lb://report-service
+          predicates:
+            - Path=/api/reports/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: reportCircuitBreaker
+                fallbackUri: forward:/fallback/report
+            
+        - id: notification-service
+          uri: lb://notification-service
+          predicates:
+            - Path=/api/notifications/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: notificationCircuitBreaker
+                fallbackUri: forward:/fallback/notification
+            
+        - id: audit-service
+          uri: lb://audit-service
+          predicates:
+            - Path=/api/audit-logs/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: auditCircuitBreaker
+                fallbackUri: forward:/fallback/audit
+            
+        - id: ai-service
+          uri: lb://ai-service
+          predicates:
+            - Path=/api/ai/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: aiCircuitBreaker
+                fallbackUri: forward:/fallback/ai
+            
+        - id: whatsapp-service
+          uri: lb://whatsapp-service
+          predicates:
+            - Path=/api/whatsapp/**
+          filters:
+            - JwtAuthenticationFilter
+            - RateLimitingFilter
+            - name: CircuitBreaker
+              args:
+                name: whatsappCircuitBreaker
+                fallbackUri: forward:/fallback/whatsapp
+  # PRODUCTION-READY: Redis configuration for distributed rate limiting
+  redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+    password: ${REDIS_PASSWORD:}
+    timeout: 2000ms
+    lettuce:
+      pool:
+        max-active: 8
+        max-idle: 8
+        min-idle: 0
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    fetch-registry: true
+    register-with-eureka: true
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        slidingWindowSize: 10
+        permittedNumberOfCallsInHalfOpenState: 5
+        failureRateThreshold: 50
+        waitDurationInOpenState: 10000
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 5s
+
+# CRITICAL FIX: Global timeout configuration for API Gateway
+# Note: spring: section is already defined above, adding to existing section
+
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    reactor.netty: DEBUG
+
+# Rate limiting configuration
+rate:
+  limit:
+    window: 60000 # 60 seconds
+    requests: 100 # 100 requests per window

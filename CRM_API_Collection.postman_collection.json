@@ -1,0 +1,1581 @@
+{
+	"info": {
+		"_postman_id": "crm-api-collection-2025",
+		"name": "CRM API Collection",
+		"description": "Complete API collection for CRM system - Auth, Users, Leads, Deals, Tickets, Tasks, Reports, and Payments",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Auth",
+			"item": [
+				{
+					"name": "Register",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"john_doe\",\n  \"email\": \"john.doe@example.com\",\n  \"password\": \"SecurePass123!\",\n  \"role\": \"SALES\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/register",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "auth", "register"]
+						},
+						"description": "Register a new user account"
+					}
+				},
+				{
+					"name": "Login",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"if (pm.response.code === 200) {",
+									"    var jsonData = pm.response.json();",
+									"    if (jsonData.token) {",
+									"        pm.environment.set(\"accessToken\", jsonData.token);",
+									"    }",
+									"    if (jsonData.refreshToken) {",
+									"        pm.environment.set(\"refreshToken\", jsonData.refreshToken);",
+									"    }",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"admin@example.com\",\n  \"password\": \"admin123\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/login",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "auth", "login"]
+						},
+						"description": "Login and receive JWT token"
+					}
+				},
+				{
+					"name": "Refresh Token",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/refresh",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "auth", "refresh"]
+						},
+						"description": "Refresh access token using refresh token"
+					}
+				},
+				{
+					"name": "Logout",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"token\": \"{{accessToken}}\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/auth/logout",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "auth", "logout"]
+						},
+						"description": "Logout and invalidate token"
+					}
+				}
+			]
+		},
+		{
+			"name": "Users",
+			"item": [
+				{
+					"name": "Create User",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"jane_smith\",\n  \"email\": \"jane.smith@example.com\",\n  \"password\": \"SecurePass123!\",\n  \"roles\": [\"SALES\"],\n  \"active\": true,\n  \"organizationId\": 1,\n  \"teamId\": 1\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/users",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "users"]
+						},
+						"description": "Create a new user (Admin only)"
+					}
+				},
+				{
+					"name": "Get All Users",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/users?page=0&size=10&sort=id,asc",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "users"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								},
+								{
+									"key": "sort",
+									"value": "id,asc"
+								}
+							]
+						},
+						"description": "Get paginated list of all users"
+					}
+				},
+				{
+					"name": "Get User By ID",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/users/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "users", "1"]
+						},
+						"description": "Get user details by ID"
+					}
+				},
+				{
+					"name": "Get User By Email",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/users/email/john.doe@example.com",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "users", "email", "john.doe@example.com"]
+						},
+						"description": "Get user details by email"
+					}
+				},
+				{
+					"name": "Search Users",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/users/search?search=john&active=true&page=0&size=10",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "users", "search"],
+							"query": [
+								{
+									"key": "search",
+									"value": "john"
+								},
+								{
+									"key": "active",
+									"value": "true"
+								},
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "10"
+								}
+							]
+						},
+						"description": "Search users by username, email, or role"
+					}
+				},
+				{
+					"name": "Update User",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"username\": \"jane_smith_updated\",\n  \"email\": \"jane.smith@example.com\",\n  \"roles\": [\"SALES\", \"SUPPORT\"],\n  \"active\": true,\n  \"organizationId\": 1,\n  \"teamId\": 1\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/users/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "users", "1"]
+						},
+						"description": "Update user details"
+					}
+				},
+				{
+					"name": "Update User Password",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"currentPassword\": \"oldPassword123\",\n  \"newPassword\": \"newSecurePass123!\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/users/1/password",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "users", "1", "password"]
+						},
+						"description": "Update user password"
+					}
+				},
+				{
+					"name": "Activate User",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/users/1/activate",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "users", "1", "activate"]
+						},
+						"description": "Activate a user account"
+					}
+				},
+				{
+					"name": "Deactivate User",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/users/1/deactivate",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "users", "1", "deactivate"]
+						},
+						"description": "Deactivate a user account"
+					}
+				},
+				{
+					"name": "Delete User",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/users/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "users", "1"]
+						},
+						"description": "Delete a user (Admin only)"
+					}
+				}
+			]
+		},
+		{
+			"name": "Leads",
+			"item": [
+				{
+					"name": "Create Lead",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"New Enterprise Client - Acme Corp\",\n  \"source\": \"WEBSITE\",\n  \"amountEstimate\": 50000.00,\n  \"status\": \"NEW\",\n  \"contactId\": 1,\n  \"assignedToId\": 2\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/leads",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "leads"]
+						},
+						"description": "Create a new lead"
+					}
+				},
+				{
+					"name": "Get All Leads",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/leads?page=0&size=20&sort=createdAt,desc",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "leads"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "20"
+								},
+								{
+									"key": "sort",
+									"value": "createdAt,desc"
+								}
+							]
+						},
+						"description": "Get paginated list of all leads"
+					}
+				},
+				{
+					"name": "Get Lead By ID",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/leads/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "leads", "1"]
+						},
+						"description": "Get lead details by ID"
+					}
+				},
+				{
+					"name": "Update Lead",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Updated Lead Title\",\n  \"source\": \"REFERRAL\",\n  \"amountEstimate\": 75000.00,\n  \"status\": \"QUALIFIED\",\n  \"contactId\": 1,\n  \"assignedToId\": 3\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/leads/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "leads", "1"]
+						},
+						"description": "Update lead details"
+					}
+				},
+				{
+					"name": "Assign Lead to User",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/leads/1/assign/2",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "leads", "1", "assign", "2"]
+						},
+						"description": "Assign a lead to a specific user (Admin only)"
+					}
+				},
+				{
+					"name": "Update Lead Status",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/leads/1/status/QUALIFIED",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "leads", "1", "status", "QUALIFIED"]
+						},
+						"description": "Update lead status (NEW, CONTACTED, QUALIFIED, UNQUALIFIED, CONVERTED)"
+					}
+				},
+				{
+					"name": "Convert Lead to Deal",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							},
+							{
+								"key": "X-Performed-By",
+								"value": "admin@example.com"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/leads/1/convert",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "leads", "1", "convert"]
+						},
+						"description": "Convert a qualified lead to a deal"
+					}
+				},
+				{
+					"name": "Get AI Lead Score",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/leads/1/score",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "leads", "1", "score"]
+						},
+						"description": "Get AI calculated score for a lead"
+					}
+				},
+				{
+					"name": "Recalculate All Lead Scores",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/leads/recalculate-scores",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "leads", "recalculate-scores"]
+						},
+						"description": "Recalculate AI scores for all leads (Admin only)"
+					}
+				},
+				{
+					"name": "Delete Lead",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/leads/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "leads", "1"]
+						},
+						"description": "Delete a lead"
+					}
+				}
+			]
+		},
+		{
+			"name": "Deals",
+			"item": [
+				{
+					"name": "Create Deal",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Enterprise Deal - Acme Corp\",\n  \"amountEstimate\": 100000.00,\n  \"stage\": \"PROSPECTING\",\n  \"contactId\": 1,\n  \"assignedToId\": 2,\n  \"expectedCloseDate\": \"2025-12-31T00:00:00\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/deals",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "deals"]
+						},
+						"description": "Create a new deal"
+					}
+				},
+				{
+					"name": "Get All Deals",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/deals?page=0&size=20&sort=createdAt,desc",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "deals"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "20"
+								},
+								{
+									"key": "sort",
+									"value": "createdAt,desc"
+								}
+							]
+						},
+						"description": "Get paginated list of all deals"
+					}
+				},
+				{
+					"name": "Get Deal By ID",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/deals/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "deals", "1"]
+						},
+						"description": "Get deal details by ID"
+					}
+				},
+				{
+					"name": "Update Deal",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Updated Deal Title\",\n  \"amountEstimate\": 150000.00,\n  \"stage\": \"NEGOTIATION\",\n  \"contactId\": 1,\n  \"assignedToId\": 3,\n  \"expectedCloseDate\": \"2025-11-30T00:00:00\"\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/deals/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "deals", "1"]
+						},
+						"description": "Update deal details"
+					}
+				},
+				{
+					"name": "Assign Deal to User",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/deals/1/assign/2",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "deals", "1", "assign", "2"]
+						},
+						"description": "Assign a deal to a specific user (Admin only)"
+					}
+				},
+				{
+					"name": "Update Deal Stage",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/deals/1/stage/NEGOTIATION",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "deals", "1", "stage", "NEGOTIATION"]
+						},
+						"description": "Update deal stage (PROSPECTING, QUALIFICATION, PROPOSAL, NEGOTIATION, CLOSED_WON, CLOSED_LOST)"
+					}
+				},
+				{
+					"name": "Update Deal Pipeline Stage",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"pipelineStageId\": 3\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/deals/1/pipeline-stage",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "deals", "1", "pipeline-stage"]
+						},
+						"description": "Update deal pipeline stage"
+					}
+				},
+				{
+					"name": "Get Deal Probability",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/deals/1/probability",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "deals", "1", "probability"]
+						},
+						"description": "Get AI calculated probability for a deal"
+					}
+				},
+				{
+					"name": "Recalculate All Deal Probabilities",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/deals/recalculate-all-probabilities",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "deals", "recalculate-all-probabilities"]
+						},
+						"description": "Recalculate AI probabilities for all deals (Admin only)"
+					}
+				},
+				{
+					"name": "Delete Deal",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/deals/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "deals", "1"]
+						},
+						"description": "Delete a deal (Admin only)"
+					}
+				}
+			]
+		},
+		{
+			"name": "Tickets",
+			"item": [
+				{
+					"name": "Create Ticket",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"subject\": \"Unable to login to system\",\n  \"description\": \"User reports being unable to login with valid credentials\",\n  \"priority\": \"HIGH\",\n  \"status\": \"OPEN\",\n  \"contactId\": 1,\n  \"assignedToId\": 2\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/tickets",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tickets"]
+						},
+						"description": "Create a new support ticket"
+					}
+				},
+				{
+					"name": "Get All Tickets",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tickets?page=0&size=20&sort=createdAt,desc",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tickets"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "20"
+								},
+								{
+									"key": "sort",
+									"value": "createdAt,desc"
+								}
+							]
+						},
+						"description": "Get paginated list of all tickets"
+					}
+				},
+				{
+					"name": "Get Ticket By ID",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tickets/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tickets", "1"]
+						},
+						"description": "Get ticket details by ID"
+					}
+				},
+				{
+					"name": "Update Ticket",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"subject\": \"Updated Ticket Subject\",\n  \"description\": \"Updated description with more details\",\n  \"priority\": \"URGENT\",\n  \"status\": \"IN_PROGRESS\",\n  \"contactId\": 1,\n  \"assignedToId\": 3\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/tickets/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tickets", "1"]
+						},
+						"description": "Update ticket details"
+					}
+				},
+				{
+					"name": "Assign Ticket to User",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tickets/1/assign/2",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tickets", "1", "assign", "2"]
+						},
+						"description": "Assign a ticket to a specific user (Admin only)"
+					}
+				},
+				{
+					"name": "Update Ticket Status",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tickets/1/status/RESOLVED",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tickets", "1", "status", "RESOLVED"]
+						},
+						"description": "Update ticket status (OPEN, IN_PROGRESS, RESOLVED, CLOSED, PENDING)"
+					}
+				},
+				{
+					"name": "Update Ticket Priority",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tickets/1/priority/URGENT",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tickets", "1", "priority", "URGENT"]
+						},
+						"description": "Update ticket priority (LOW, MEDIUM, HIGH, URGENT)"
+					}
+				},
+				{
+					"name": "Delete Ticket",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tickets/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tickets", "1"]
+						},
+						"description": "Delete a ticket"
+					}
+				}
+			]
+		},
+		{
+			"name": "Tasks",
+			"item": [
+				{
+					"name": "Create Task",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Follow up with client\",\n  \"description\": \"Call client to discuss proposal details\",\n  \"status\": \"TODO\",\n  \"priority\": \"HIGH\",\n  \"dueDate\": \"2025-12-31T17:00:00\",\n  \"assignedToId\": 2,\n  \"relatedEntityType\": \"DEAL\",\n  \"relatedEntityId\": 1\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/tasks",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tasks"]
+						},
+						"description": "Create a new task"
+					}
+				},
+				{
+					"name": "Get All Tasks",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tasks?page=0&size=20&sort=dueDate,asc",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tasks"],
+							"query": [
+								{
+									"key": "page",
+									"value": "0"
+								},
+								{
+									"key": "size",
+									"value": "20"
+								},
+								{
+									"key": "sort",
+									"value": "dueDate,asc"
+								}
+							]
+						},
+						"description": "Get paginated list of all tasks"
+					}
+				},
+				{
+					"name": "Get Task By ID",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tasks/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tasks", "1"]
+						},
+						"description": "Get task details by ID"
+					}
+				},
+				{
+					"name": "Update Task",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Updated Task Title\",\n  \"description\": \"Updated task description\",\n  \"status\": \"IN_PROGRESS\",\n  \"priority\": \"MEDIUM\",\n  \"dueDate\": \"2025-12-25T17:00:00\",\n  \"assignedToId\": 3,\n  \"relatedEntityType\": \"DEAL\",\n  \"relatedEntityId\": 1\n}"
+						},
+						"url": {
+							"raw": "{{baseUrl}}/api/tasks/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tasks", "1"]
+						},
+						"description": "Update task details"
+					}
+				},
+				{
+					"name": "Assign Task to User",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tasks/1/assign/2",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tasks", "1", "assign", "2"]
+						},
+						"description": "Assign a task to a specific user (Admin only)"
+					}
+				},
+				{
+					"name": "Update Task Status",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tasks/1/status/DONE",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tasks", "1", "status", "DONE"]
+						},
+						"description": "Update task status (TODO, IN_PROGRESS, DONE, CANCELLED)"
+					}
+				},
+				{
+					"name": "Delete Task",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/tasks/1",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "tasks", "1"]
+						},
+						"description": "Delete a task (Admin only)"
+					}
+				}
+			]
+		},
+		{
+			"name": "Reports",
+			"item": [
+				{
+					"name": "Get Sales Report",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/sales",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "sales"]
+						},
+						"description": "Get sales report data"
+					}
+				},
+				{
+					"name": "Export Sales Report (PDF)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/sales/export/pdf",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "sales", "export", "pdf"]
+						},
+						"description": "Export sales report as PDF"
+					}
+				},
+				{
+					"name": "Export Sales Report (Excel)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/sales/export/excel",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "sales", "export", "excel"]
+						},
+						"description": "Export sales report as Excel"
+					}
+				},
+				{
+					"name": "Get Sales Report by Date Range",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/sales/range?startDate=2025-01-01&endDate=2025-12-31",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "sales", "range"],
+							"query": [
+								{
+									"key": "startDate",
+									"value": "2025-01-01"
+								},
+								{
+									"key": "endDate",
+									"value": "2025-12-31"
+								}
+							]
+						},
+						"description": "Get sales report for a specific date range"
+					}
+				},
+				{
+					"name": "Get Lead Report",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/leads",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "leads"]
+						},
+						"description": "Get lead report data"
+					}
+				},
+				{
+					"name": "Export Lead Report (PDF)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/leads/export/pdf",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "leads", "export", "pdf"]
+						},
+						"description": "Export lead report as PDF"
+					}
+				},
+				{
+					"name": "Export Lead Report (Excel)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/leads/export/excel",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "leads", "export", "excel"]
+						},
+						"description": "Export lead report as Excel"
+					}
+				},
+				{
+					"name": "Get Deal Report",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/deals",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "deals"]
+						},
+						"description": "Get deal report data"
+					}
+				},
+				{
+					"name": "Export Deal Report (PDF)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/deals/export/pdf",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "deals", "export", "pdf"]
+						},
+						"description": "Export deal report as PDF"
+					}
+				},
+				{
+					"name": "Export Deal Report (Excel)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/deals/export/excel",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "deals", "export", "excel"]
+						},
+						"description": "Export deal report as Excel"
+					}
+				},
+				{
+					"name": "Get Ticket Report",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/tickets",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "tickets"]
+						},
+						"description": "Get ticket/support report data"
+					}
+				},
+				{
+					"name": "Export Ticket Report (PDF)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/tickets/export/pdf",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "tickets", "export", "pdf"]
+						},
+						"description": "Export ticket report as PDF"
+					}
+				},
+				{
+					"name": "Export Ticket Report (Excel)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/tickets/export/excel",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "tickets", "export", "excel"]
+						},
+						"description": "Export ticket report as Excel"
+					}
+				},
+				{
+					"name": "Get Dashboard Report",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/dashboard",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "dashboard"]
+						},
+						"description": "Get dashboard report data"
+					}
+				},
+				{
+					"name": "Export Dashboard Report (PDF)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/dashboard/export/pdf",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "dashboard", "export", "pdf"]
+						},
+						"description": "Export dashboard report as PDF"
+					}
+				},
+				{
+					"name": "Export Dashboard Report (Excel)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/reports/dashboard/export/excel",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "reports", "dashboard", "export", "excel"]
+						},
+						"description": "Export dashboard report as Excel"
+					}
+				}
+			]
+		},
+		{
+			"name": "Payments",
+			"item": [
+				{
+					"name": "Get Total Revenue",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/revenue/total",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "revenue", "total"]
+						},
+						"description": "Get total revenue across all deals"
+					}
+				},
+				{
+					"name": "Get Revenue by Period",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/revenue/period?startDate=2025-01-01&endDate=2025-12-31",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "revenue", "period"],
+							"query": [
+								{
+									"key": "startDate",
+									"value": "2025-01-01"
+								},
+								{
+									"key": "endDate",
+									"value": "2025-12-31"
+								}
+							]
+						},
+						"description": "Get revenue for a specific date range"
+					}
+				},
+				{
+					"name": "Get Revenue by Stage",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/revenue/by-stage",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "revenue", "by-stage"]
+						},
+						"description": "Get revenue breakdown by deal stage"
+					}
+				},
+				{
+					"name": "Get Revenue by Owner",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/revenue/by-owner",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "revenue", "by-owner"]
+						},
+						"description": "Get revenue breakdown by deal owner"
+					}
+				},
+				{
+					"name": "Get Revenue Forecast",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Authorization",
+								"value": "Bearer {{accessToken}}"
+							}
+						],
+						"url": {
+							"raw": "{{baseUrl}}/api/revenue/forecast?months=12",
+							"host": ["{{baseUrl}}"],
+							"path": ["api", "revenue", "forecast"],
+							"query": [
+								{
+									"key": "months",
+									"value": "12"
+								}
+							]
+						},
+						"description": "Get revenue forecast for specified number of months"
+					}
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "baseUrl",
+			"value": "http://localhost:8081",
+			"type": "string"
+		},
+		{
+			"key": "accessToken",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "refreshToken",
+			"value": "",
+			"type": "string"
+		}
+	]
+}
+

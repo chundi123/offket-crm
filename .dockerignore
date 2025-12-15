@@ -1,0 +1,17 @@
+target/
+.git/
+.gitignore
+*.md
+*.log
+.idea/
+.vscode/
+*.iml
+node_modules/
+frontend/
+*.bat
+*.ps1
+*.sh
+.env
+.env.*
+!src/main/resources/application-prod.yml
+

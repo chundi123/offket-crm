@@ -1,0 +1,90 @@
+spring:
+  application:
+    name: eureka-server
+
+server:
+  port: 8761
+
+# Eureka Server Configuration
+eureka:
+  instance:
+    hostname: localhost
+    prefer-ip-address: true
+  server:
+    # Enable self-preservation mode (recommended for production)
+    enable-self-preservation: true
+    # Eviction interval timer in milliseconds
+    eviction-interval-timer-in-ms: 60000
+    # Renewal threshold update interval in milliseconds
+    renewal-threshold-update-interval-ms: 900000
+    # Renewal percent threshold (default: 0.85)
+    renewal-percent-threshold: 0.85
+    # Response cache update interval in milliseconds
+    response-cache-update-interval-ms: 30000
+    # Response cache auto-expiration in seconds
+    response-cache-auto-expiration-in-seconds: 180
+    # Peer node read timeout in milliseconds
+    peer-node-read-timeout-ms: 200
+    # Peer node total connections
+    peer-node-total-connections: 1000
+    # Peer node total connections per host
+    peer-node-total-connections-per-host: 500
+    # Peer node connection idle timeout in seconds
+    peer-node-connection-idle-timeout-seconds: 30
+  client:
+    # Don't register itself as a client
+    register-with-eureka: false
+    # Don't fetch registry from other eureka servers (standalone mode)
+    fetch-registry: false
+    # Service URL for default zone
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    # Health check configuration
+    healthcheck:
+      enabled: true
+    # Registry fetch interval in seconds
+    registry-fetch-interval-seconds: 30
+    # Initial instance info replication interval in seconds
+    initial-instance-info-replication-interval-seconds: 40
+    # Instance info replication interval in seconds
+    instance-info-replication-interval-seconds: 30
+    # Instance info replication retry interval in seconds
+    instance-info-replication-retry-interval-seconds: 3
+    # Eureka service URL poll interval in seconds
+    eureka-service-url-poll-interval-seconds: 300
+    # Eureka server connect timeout in seconds
+    eureka-server-connect-timeout-seconds: 5
+    # Eureka server read timeout in seconds
+    eureka-server-read-timeout-seconds: 8
+    # Eureka server total connections
+    eureka-server-total-connections: 200
+    # Eureka server total connections per host
+    eureka-server-total-connections-per-host: 50
+    # Eureka server connection idle timeout in seconds
+    eureka-server-connection-idle-timeout-seconds: 30
+
+# Management/Actuator Configuration
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when_authorized
+  health:
+    eureka:
+      enabled: true
+
+# Logging Configuration
+logging:
+  level:
+    root: INFO
+    com.netflix.eureka: INFO
+    com.netflix.discovery: INFO
+    com.offket.eurekaserver: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+

@@ -1,0 +1,97 @@
+spring:
+  application:
+    name: ai-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/ai_service?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: root
+    password: chandra@123
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQLDialect
+    open-in-view: false
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: ai-service-group
+      auto-offset-reset: earliest
+
+server:
+  port: 8090
+
+security:
+  jwt:
+    secret: "offket-ai-service-2025-strong-secret-key-change-on-deploy"
+    access-token-validity-ms: 3600000
+
+# CRITICAL FIX: Removed hardcoded service URLs
+# Services should be accessed via Eureka service discovery using service names:
+# - lead-service
+# - deal-service
+# - contact-service
+# - ticket-service
+# - task-service
+# Use RestTemplate with @LoadBalanced or Feign client with service names
+
+# AI Configuration
+ai:
+  openai:
+    api-key: ${OPENAI_API_KEY:your-openai-api-key}
+    model: gpt-4
+    temperature: 0.7
+    max-tokens: 2000
+  lead-scoring:
+    enabled: true
+    model-version: v1
+    min-score: 0
+    max-score: 100
+    high-score-threshold: 75
+    medium-score-threshold: 50
+  deal-prediction:
+    enabled: true
+    model-version: v1
+    confidence-threshold: 0.7
+  sentiment-analysis:
+    enabled: true
+    model-version: v1
+  auto-reply:
+    enabled: true
+    max-response-length: 500
+    response-tone: professional
+  document-generation:
+    enabled: true
+    default-template-path: templates/
+  fraud-detection:
+    enabled: true
+    risk-threshold: 0.7
+    check-patterns: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    fetch-registry: true
+    register-with-eureka: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 30
+    lease-expiration-duration-in-seconds: 90
+
+logging:
+  level:
+    root: INFO
+    com.offket.aiservice: DEBUG
+

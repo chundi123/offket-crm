@@ -1,0 +1,198 @@
+# Production Profile Configuration
+# Activate with: spring.profiles.active=prod
+# Or: java -jar app.jar --spring.profiles.active=prod
+
+spring:
+  application:
+    name: crm
+  
+  datasource:
+    # PRODUCTION: All database credentials MUST be set via environment variables
+    # Supports both MySQL and PostgreSQL (for free hosting like Railway)
+    url: ${DATABASE_URL:jdbc:mysql://${DB_HOST}:${DB_PORT:3306}/${DB_NAME}?useSSL=true&requireSSL=true&serverTimezone=UTC&allowPublicKeyRetrieval=false}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    # Auto-detect driver based on URL (MySQL or PostgreSQL)
+    driver-class-name: ${DB_DRIVER:com.mysql.cj.jdbc.Driver}
+    hikari:
+      minimum-idle: 10
+      maximum-pool-size: 50  # Increased for production load
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+      leak-detection-threshold: 60000
+      pool-name: CRM-HikariCP-Prod
+  
+  jpa:
+    hibernate:
+      ddl-auto: validate  # Never use 'update' in production
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        dialect: org.hibernate.dialect.MySQLDialect
+        use_sql_comments: false
+    open-in-view: false
+  
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    validate-on-migrate: true  # Enable validation in production
+    repair-on-migrate: false
+    clean-disabled: true
+  
+  mail:
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 30000
+          timeout: 30000
+          writetimeout: 30000
+  
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_CLIENT_SECRET}
+            scope:
+              - openid
+              - profile
+              - email
+            redirect-uri: "${FRONTEND_URL}/login/oauth2/code/google"
+            authorization-grant-type: authorization_code
+            client-name: Google
+          github:
+            client-id: ${GITHUB_CLIENT_ID}
+            client-secret: ${GITHUB_CLIENT_SECRET}
+            scope:
+              - read:user
+              - user:email
+            redirect-uri: "${FRONTEND_URL}/login/oauth2/code/github"
+            authorization-grant-type: authorization_code
+            client-name: GitHub
+        provider:
+          google:
+            authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+            token-uri: https://oauth2.googleapis.com/token
+            user-info-uri: https://www.googleapis.com/oauth2/v2/userinfo
+            user-name-attribute: sub
+          github:
+            authorization-uri: https://github.com/login/oauth/authorize
+            token-uri: https://github.com/login/oauth/access_token
+            user-info-uri: https://api.github.com/user
+            user-name-attribute: login
+
+jwt:
+  secret: ${JWT_SECRET}  # MUST be set - no default
+  expiration: 3600000  # 1 hour
+  refresh-expiration: 604800000  # 7 days
+
+frontend:
+  url: ${FRONTEND_URL}  # Production frontend URL (e.g., https://crm.yourcompany.com)
+
+server:
+  port: ${SERVER_PORT:8080}
+  # PRODUCTION: Enable HTTPS
+  # ssl:
+  #   enabled: true
+  #   key-store: classpath:keystore.p12
+  #   key-store-password: ${SSL_KEYSTORE_PASSWORD}
+  #   key-store-type: PKCS12
+  #   key-alias: tomcat
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: when-authorized  # Restrict health details
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: true
+    diskspace:
+      enabled: true
+    readiness-state:
+      enabled: true
+    liveness-state:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+# PRODUCTION: Disable Swagger UI
+springdoc:
+  swagger-ui:
+    enabled: false
+    path: /swagger-ui.html
+  api-docs:
+    enabled: false
+    path: /v3/api-docs
+
+# AI Configuration
+ai:
+  openai:
+    api-key: ${OPENAI_API_KEY}
+    model: ${OPENAI_MODEL:gpt-3.5-turbo}
+    api-url: ${OPENAI_API_URL:https://api.openai.com/v1/chat/completions}
+    temperature: ${OPENAI_TEMPERATURE:0.7}
+    max-tokens: ${OPENAI_MAX_TOKENS:2000}
+
+# SMS Configuration
+sms:
+  provider: ${SMS_PROVIDER:twilio}
+  twilio:
+    account-sid: ${TWILIO_ACCOUNT_SID}
+    auth-token: ${TWILIO_AUTH_TOKEN}
+    from-number: ${TWILIO_FROM_NUMBER}
+  aws:
+    sns:
+      region: ${AWS_SNS_REGION:us-east-1}
+      access-key: ${AWS_SNS_ACCESS_KEY}
+      secret-key: ${AWS_SNS_SECRET_KEY}
+
+# WhatsApp Configuration
+whatsapp:
+  api-url: ${WHATSAPP_API_URL:https://graph.facebook.com/v18.0}
+  access-token: ${WHATSAPP_ACCESS_TOKEN}
+  phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID}
+  business-account-id: ${WHATSAPP_BUSINESS_ACCOUNT_ID}
+  webhook-verify-token: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN}
+
+crm:
+  sales:
+    inbox: ${CRM_SALES_INBOX:sales-team@yourcompany.com}
+
+# PRODUCTION: Enhanced logging configuration
+logging:
+  level:
+    root: INFO
+    org.springframework.web: WARN
+    org.hibernate: WARN
+    org.hibernate.SQL: OFF
+    org.hibernate.type.descriptor.sql.BasicBinder: OFF
+    org.springframework.scheduling: WARN
+    com.offket.crm: INFO
+  # PRODUCTION: Log to file
+  file:
+    name: ${LOG_FILE_PATH:/var/log/crm/application.log}
+    max-size: 100MB
+    max-history: 30
+  pattern:
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+

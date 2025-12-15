@@ -1,0 +1,32 @@
+# Production Profile Configuration
+spring:
+  profiles:
+    active: prod
+
+eureka:
+  instance:
+    hostname: ${EUREKA_HOSTNAME:eureka-server}
+    prefer-ip-address: true
+  server:
+    enable-self-preservation: true  # Enable in production
+    eviction-interval-timer-in-ms: 60000
+    renewal-percent-threshold: 0.85
+  client:
+    register-with-eureka: false
+    fetch-registry: false
+    service-url:
+      defaultZone: http://${EUREKA_HOSTNAME:eureka-server}:8761/eureka/
+
+# Security should be enabled in production
+security:
+  basic:
+    enabled: true
+  user:
+    name: ${EUREKA_USERNAME:admin}
+    password: ${EUREKA_PASSWORD:change-me}
+
+logging:
+  level:
+    com.netflix.eureka: INFO
+    com.netflix.discovery: INFO
+

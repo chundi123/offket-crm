@@ -1,0 +1,34 @@
+/* Custom CSS for Eureka Dashboard */
+.eureka-dashboard {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.dashboard-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+}
+
+.service-instance {
+    border-left: 4px solid #667eea;
+    padding-left: 15px;
+    margin-bottom: 10px;
+}
+
+.status-up {
+    color: #28a745;
+    font-weight: bold;
+}
+
+.status-down {
+    color: #dc3545;
+    font-weight: bold;
+}
+
+.status-out-of-service {
+    color: #ffc107;
+    font-weight: bold;
+}
+

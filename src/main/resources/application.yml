@@ -1,0 +1,230 @@
+spring:
+  application:
+    name: crm
+  
+  datasource:
+    # PRODUCTION: Use environment variables for all database configuration
+    # Set DB_HOST, DB_PORT, DB_NAME, DB_USERNAME, DB_PASSWORD, DB_USE_SSL
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:crm_db}?useSSL=${DB_USE_SSL:false}&requireSSL=${DB_REQUIRE_SSL:false}&serverTimezone=UTC&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY:false}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    # PRODUCTION-READY: Connection pool configuration
+    hikari:
+      # Connection pool sizing (adjust based on load)
+      minimum-idle: 5 # Minimum connections to maintain
+      maximum-pool-size: 20 # Maximum connections (prevents connection exhaustion)
+      connection-timeout: 30000 # 30 seconds timeout
+      idle-timeout: 600000 # 10 minutes - reclaim idle connections
+      max-lifetime: 1800000 # 30 minutes - recycle connections
+      leak-detection-threshold: 60000 # Detect connection leaks after 60s
+      pool-name: CRM-HikariCP
+  
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+        dialect: org.hibernate.dialect.MySQLDialect
+        use_sql_comments: false
+    open-in-view: false
+  
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    validate-on-migrate: false
+    repair-on-migrate: true
+    clean-disabled: true
+
+  # Kafka configuration (optional - comment out if Kafka is not available)
+  # kafka:
+  #   bootstrap-servers: localhost:9092
+  #   consumer:
+  #     group-id: crm-group
+      
+  # ENTERPRISE-GRADE: Email Configuration
+  # CRITICAL: Configure these for forgot password and verification codes to work
+  # For Gmail: Use App Password (not regular password)
+  # Generate App Password: https://myaccount.google.com/apppasswords
+  mail:
+    # PRODUCTION: All email credentials must be set via environment variables
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+          connectiontimeout: 30000
+          timeout: 30000
+          writetimeout: 30000
+
+  # ENTERPRISE-GRADE: OAuth2 Configuration
+  # CRITICAL: Configure OAuth client IDs and secrets for Google and GitHub login
+  # 
+  # Google OAuth Setup:
+  # 1. Go to https://console.cloud.google.com/apis/credentials
+  # 2. Create OAuth 2.0 Client ID
+  # 3. Add authorized redirect URI: http://localhost:8080/login/oauth2/code/google
+  # 4. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables
+  #
+  # GitHub OAuth Setup:
+  # 1. Go to https://github.com/settings/developers
+  # 2. Create new OAuth App
+  # 3. Add authorization callback URL: http://localhost:8080/login/oauth2/code/github
+  # 4. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET environment variables
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:your-google-client-id}
+            client-secret: ${GOOGLE_CLIENT_SECRET:your-google-client-secret}
+            scope:
+              - openid
+              - profile
+              - email
+            redirect-uri: "{baseUrl}/login/oauth2/code/google"
+            authorization-grant-type: authorization_code
+            client-name: Google
+          github:
+            client-id: ${GITHUB_CLIENT_ID:your-github-client-id}
+            client-secret: ${GITHUB_CLIENT_SECRET:your-github-client-secret}
+            scope:
+              - read:user
+              - user:email
+            redirect-uri: "{baseUrl}/login/oauth2/code/github"
+            authorization-grant-type: authorization_code
+            client-name: GitHub
+        provider:
+          google:
+            authorization-uri: https://accounts.google.com/o/oauth2/v2/auth
+            token-uri: https://oauth2.googleapis.com/token
+            user-info-uri: https://www.googleapis.com/oauth2/v2/userinfo
+            user-name-attribute: sub
+          github:
+            authorization-uri: https://github.com/login/oauth/authorize
+            token-uri: https://github.com/login/oauth/access_token
+            user-info-uri: https://api.github.com/user
+            user-name-attribute: login
+
+jwt:
+  # PRODUCTION: JWT secret MUST be set via JWT_SECRET environment variable
+  # Generate a strong secret: openssl rand -base64 64
+  secret: ${JWT_SECRET:}
+  expiration: 3600000 # 1 hour
+  refresh-expiration: 604800000 # 7 days
+
+# CRITICAL FIX: Frontend URL for OAuth redirects (use environment variable in production)
+frontend:
+  url: ${FRONTEND_URL:http://localhost:3000}
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+      base-path: /actuator
+  endpoint:
+    health:
+      show-details: ${ACTUATOR_HEALTH_DETAILS:when-authorized}  # Use 'when-authorized' in production
+      probes:
+        enabled: true
+  health:
+    db:
+      enabled: true
+    diskspace:
+      enabled: true
+    # PRODUCTION-READY: Enhanced health checks
+    readiness-state:
+      enabled: true
+    liveness-state:
+      enabled: true
+  metrics:
+    export:
+      prometheus:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    enabled: ${SWAGGER_ENABLED:true}  # Set to false in production
+    try-it-out-enabled: ${SWAGGER_TRY_IT_OUT:true}
+  api-docs:
+    path: /v3/api-docs
+    enabled: ${SWAGGER_ENABLED:true}  # Set to false in production
+  show-actuator: false
+  default-consumes-media-type: application/json
+  default-produces-media-type: application/json
+
+# AI Configuration for Chat Assistant
+# ⚠️ SECURITY: API key MUST be set via OPENAI_API_KEY environment variable
+# Never hardcode API keys in configuration files
+ai:
+  openai:
+    api-key: ${OPENAI_API_KEY:}
+    model: ${OPENAI_MODEL:gpt-3.5-turbo}  # Options: gpt-3.5-turbo, gpt-4, gpt-4-turbo
+    api-url: ${OPENAI_API_URL:https://api.openai.com/v1/chat/completions}
+    temperature: ${OPENAI_TEMPERATURE:0.7}  # 0.0-2.0 (higher = more creative)
+    max-tokens: ${OPENAI_MAX_TOKENS:2000}  # Maximum response length
+
+# ENTERPRISE-GRADE: SMS Configuration (Twilio)
+# CRITICAL: Configure Twilio credentials for SMS messaging
+# Get credentials from: https://console.twilio.com/
+sms:
+  provider: ${SMS_PROVIDER:twilio}  # Options: twilio, aws-sns
+  twilio:
+    account-sid: ${TWILIO_ACCOUNT_SID:}
+    auth-token: ${TWILIO_AUTH_TOKEN:}
+    from-number: ${TWILIO_FROM_NUMBER:}  # Format: +1234567890
+  aws:
+    sns:
+      region: ${AWS_SNS_REGION:us-east-1}
+      access-key: ${AWS_SNS_ACCESS_KEY:}
+      secret-key: ${AWS_SNS_SECRET_KEY:}
+
+# ENTERPRISE-GRADE: WhatsApp Business API Configuration
+# CRITICAL: Configure WhatsApp Business API credentials
+# Get credentials from: https://developers.facebook.com/apps/
+whatsapp:
+  api-url: ${WHATSAPP_API_URL:https://graph.facebook.com/v18.0}
+  access-token: ${WHATSAPP_ACCESS_TOKEN:}
+  phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
+  business-account-id: ${WHATSAPP_BUSINESS_ACCOUNT_ID:}
+  webhook-verify-token: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:your-secret-token}
+
+crm:
+  sales:
+    inbox: sales-team@yourcompany.com
+
+logging:
+  level:
+    root: INFO
+    org.springframework.web: WARN
+    org.hibernate: WARN
+    org.hibernate.SQL: OFF
+    org.hibernate.type.descriptor.sql.BasicBinder: OFF
+    org.springframework.scheduling: WARN
+    com.offket.crm.serviceimpl.AutomationRuleServiceImpl: WARN
+    com.offket.crm.serviceimpl.SLAServiceImpl: WARN
+    com.offket.crm.serviceimpl.EscalationServiceImpl: WARN
+    com.offket.crm.serviceimpl.FollowUpAutomationServiceImpl: WARN
+    com.offket.crm.serviceimpl.LeadAutomationServiceImpl: WARN
+    com.offket.crm.serviceimpl.DealAutomationServiceImpl: WARN
+    com.offket.crm.serviceimpl.TicketAutomationServiceImpl: WARN
+    com.offket.crm.service.TaskReminderService: WARN
+    com.offket.crm.service.TokenCleanupService: WARN
+    com.offket.crm.service.AiLeadScoringScheduler: WARN
+    com.offket.crm.service.AiModelTrainingService: WARN
+    com.offket.crm.service.EscalationService: WARN
+    com.offket.crm.service.SLAService: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"

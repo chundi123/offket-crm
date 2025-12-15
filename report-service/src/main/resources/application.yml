@@ -1,0 +1,76 @@
+spring:
+  application:
+    name: report-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/report_service?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: root
+    password: chandra@123
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQLDialect
+    open-in-view: false
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: report-service-group
+      auto-offset-reset: earliest
+
+server:
+  port: 8089
+
+security:
+  jwt:
+    secret: "offket-report-service-2025-strong-secret-key-change-on-deploy"
+    access-token-validity-ms: 3600000
+
+# External service URLs (for fetching data)
+services:
+  lead-service: http://localhost:8083
+  deal-service: http://localhost:8084
+  contact-service: http://localhost:8085
+  ticket-service: http://localhost:8086
+  task-service: http://localhost:8087
+
+report:
+  cache:
+    enabled: true
+    ttl-seconds: 300
+  export:
+    pdf:
+      title-font-size: 18
+      header-font-size: 12
+      default-font-size: 10
+    excel:
+      auto-size-columns: true
+      freeze-header-row: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: when_authorized
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+    fetch-registry: true
+    register-with-eureka: true
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 30
+    lease-expiration-duration-in-seconds: 90
+
+logging:
+  level:
+    root: INFO
+    com.offket.reportservice: DEBUG
+

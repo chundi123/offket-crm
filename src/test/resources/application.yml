@@ -1,0 +1,42 @@
+spring:
+  profiles:
+    active: test
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.autoconfigure.kafka.KafkaAutoConfiguration
+      - org.springframework.boot.autoconfigure.kafka.KafkaReactiveAutoConfiguration
+  datasource:
+    url: jdbc:h2:mem:crm_test;DB_CLOSE_DELAY=-1;MODE=MySQL
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.H2Dialect
+  flyway:
+    enabled: false
+  kafka:
+    bootstrap-servers: localhost:0
+    consumer:
+      group-id: test-group
+    listener:
+      auto-startup: false
+  main:
+    allow-bean-definition-overriding: true
+
+jwt:
+  secret: test-secret-test-secret-test-secret-123456
+  expiration: 3600000
+  refresh-expiration: 604800000
+
+server:
+  port: 0
+
+crm:
+  sales:
+    inbox: test@example.com
+
