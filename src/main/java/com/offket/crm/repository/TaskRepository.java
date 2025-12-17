@@ -43,4 +43,9 @@ public interface TaskRepository extends JpaRepository<Task, Long> {
     @EntityGraph(attributePaths = {"assignedTo"})
     @org.springframework.data.jpa.repository.Query("SELECT t FROM Task t WHERE t.id = :id")
     java.util.Optional<Task> findByIdWithAssignedTo(@org.springframework.data.repository.query.Param("id") Long id);
+    
+    // Filter by creator (createdBy from BaseEntity)
+    @EntityGraph(attributePaths = {"assignedTo"})
+    @Query("SELECT t FROM Task t WHERE t.createdBy = :createdBy")
+    Page<Task> findByCreatedBy(@Param("createdBy") Long createdBy, Pageable pageable);
 }

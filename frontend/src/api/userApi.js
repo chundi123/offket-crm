@@ -23,6 +23,10 @@ const userApi = {
   
   search: (params) => {
     return axiosInstance.get('/users/search', { params })
+  },
+  
+  getByAdminId: (adminId) => {
+    return axiosInstance.get(`/users/by-admin/${adminId}`)
   }
 }
 

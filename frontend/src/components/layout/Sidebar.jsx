@@ -65,15 +65,28 @@ const Sidebar = () => {
     normalizedRoles = ['ADMIN'];
   }
   
-  const isAdmin = normalizedRoles.includes('ADMIN') || normalizedRoles.includes('SUPER_ADMIN');
+  const isSuperAdmin = normalizedRoles.includes('SUPER_ADMIN');
+  const isAdmin = normalizedRoles.includes('ADMIN') && !isSuperAdmin; // Regular admin, not super admin
   const isSales = normalizedRoles.includes('SALE') || normalizedRoles.includes('SALES');
   const isSupport = normalizedRoles.includes('SUPPORT');
   
   // Get primary role for dashboard routing
-  const primaryRole = isAdmin ? 'ADMIN' : isSales ? 'SALE' : isSupport ? 'SUPPORT' : null;
+  const primaryRole = isSuperAdmin ? 'SUPER_ADMIN' : isAdmin ? 'ADMIN' : isSales ? 'SALE' : isSupport ? 'SUPPORT' : null;
 
   // Build navigation items based on role permissions
-  const allNavItems = [
+  // SUPER_ADMIN only sees Super Admin dashboard
+  const allNavItems = isSuperAdmin ? [
+    {
+      name: 'Super Admin Dashboard',
+      href: '/dashboard/super-admin',
+      icon: (
+        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+        </svg>
+      ),
+      allowedRoles: ['SUPER_ADMIN'], // Super Admin only
+    },
+  ] : [
     {
       name: 'Dashboard',
       href: isAdmin ? '/admin/dashboard' : 
@@ -158,7 +171,7 @@ const Sidebar = () => {
         { name: 'Inbox', href: '/whatsapp' },
         { name: 'Templates', href: '/whatsapp/templates' },
       ],
-      allowedRoles: ['ADMIN', 'SALE', 'SALES', 'SUPPORT'], // All roles can access WhatsApp
+      allowedRoles: ['ADMIN'], // Admin only - WhatsApp access restricted
     },
     {
       name: 'Notifications',
@@ -195,22 +208,21 @@ const Sidebar = () => {
         { name: 'Roles & Permissions', href: '/admin/roles' },
         { name: 'Audit Logs', href: '/admin/audit-logs' },
       ],
-      allowedRoles: ['ADMIN', 'SUPER_ADMIN'], // Admin only
+      allowedRoles: ['ADMIN'], // Regular Admin only (not SUPER_ADMIN)
     }
   ];
 
-  // CRITICAL: For admin users, always show ALL navigation items
-  // This ensures admin has full access regardless of role detection issues
-  const isAdminUser = isAdmin || 
-                     user?.email === 'admin@offket.com' || 
-                     user?.username === 'admin' ||
-                     normalizedRoles.includes('ADMIN') ||
-                     normalizedRoles.includes('SUPER_ADMIN');
-  
   // Filter navigation items based on user roles
-  // Admin users should see ALL items - this is critical!
+  // SUPER_ADMIN only sees Super Admin dashboard (already filtered above)
+  const isAdminUser = isAdmin && !isSuperAdmin; // Regular admin, not super admin
+  
   const navItems = allNavItems.filter(item => {
-    // Admin users can see everything - no filtering
+    // SUPER_ADMIN only sees Super Admin dashboard (already filtered in allNavItems)
+    if (isSuperAdmin) {
+      return true; // All items in allNavItems are already for SUPER_ADMIN
+    }
+    
+    // Regular admin users can see everything
     if (isAdminUser) {
       return true;
     }
@@ -259,6 +271,7 @@ const Sidebar = () => {
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
         </svg>
       ),
+      allowedRoles: ['ADMIN'], // Admin only - Settings access restricted
     },
     {
       name: 'Profile',
@@ -405,7 +418,22 @@ const Sidebar = () => {
           {/* Bottom Navigation */}
           <nav className="px-2 py-4 border-t border-gray-200 dark:border-gray-700">
             <ul className="space-y-1">
-              {bottomNavItems.map((item) => (
+              {bottomNavItems
+                .filter(item => {
+                  // If no role restrictions, show to everyone
+                  if (!item.allowedRoles || item.allowedRoles.length === 0) {
+                    return true;
+                  }
+                  // Check if user has any of the allowed roles
+                  return item.allowedRoles.some(role => {
+                    const normalizedRole = role.toUpperCase().replace(/^ROLE_/, '');
+                    return normalizedRoles.includes(normalizedRole) || 
+                           normalizedRoles.includes(role.toUpperCase()) ||
+                           (normalizedRole === 'SALE' && normalizedRoles.includes('SALES')) ||
+                           (normalizedRole === 'SALES' && normalizedRoles.includes('SALE'));
+                  });
+                })
+                .map((item) => (
                 <li key={item.name}>
                   <Link
                     to={item.href}

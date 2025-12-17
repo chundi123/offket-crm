@@ -15,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/deals")
@@ -26,9 +27,12 @@ public class DealController {
 
     // CREATE
     @PostMapping
-    public ResponseEntity<DealResponse> createDeal(@Valid @RequestBody DealRequest request) {
+    public ResponseEntity<Map<String, Object>> createDeal(@Valid @RequestBody DealRequest request) {
         DealResponse response = dealService.createDeal(request);
-        return ResponseEntity.status(201).body(response);
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("data", response);
+        result.put("message", "Deal added successfully");
+        return ResponseEntity.status(201).body(result);
     }
 
     // GET BY ID
@@ -90,19 +94,24 @@ public class DealController {
 
     // UPDATE
     @PutMapping("/{id}")
-    public ResponseEntity<DealResponse> updateDeal(
+    public ResponseEntity<Map<String, Object>> updateDeal(
             @PathVariable Long id,
             @Valid @RequestBody DealRequest request) {
         DealResponse response = dealService.updateDeal(id, request);
-        return ResponseEntity.ok(response);
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("data", response);
+        result.put("message", "Deal updated successfully");
+        return ResponseEntity.ok(result);
     }
 
     // DELETE
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ROLE_SUPER_ADMIN')")
-    public ResponseEntity<Void> deleteDeal(@PathVariable Long id) {
+    public ResponseEntity<Map<String, Object>> deleteDeal(@PathVariable Long id) {
         dealService.deleteDeal(id);
-        return ResponseEntity.noContent().build();
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("message", "Deal deleted successfully");
+        return ResponseEntity.ok(result);
     }
 
     // ASSIGN DEAL TO USER

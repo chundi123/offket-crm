@@ -17,4 +17,6 @@ public class AuthResponse {
     private String token;
     private String refreshToken;
     private Set<String> roles;
+    private String registrationCode; // Registration code for admins
+    private Boolean emailNotRegistered; // True if email is not registered in system
 }

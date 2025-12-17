@@ -9,8 +9,6 @@ import com.offket.crm.repository.RoleRepository;
 import com.offket.crm.service.OAuth2Service;
 import com.offket.crm.util.JwtUtil;
 import org.springframework.context.annotation.Lazy;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Service;
@@ -48,33 +46,76 @@ public class OAuth2ServiceImpl implements OAuth2Service {
         String name = getName(provider, oauth2User);
         String pictureUrl = getPictureUrl(provider, oauth2User);
 
-        // Check if user exists by OAuth provider ID
-        User user = userRepository.findByOauthProviderAndOauthProviderId(provider, providerId)
-                .orElse(null);
+        // FIRST: Check if user exists by email (primary check)
+        User user = null;
+        if (email != null && !email.isEmpty()) {
+            user = userRepository.findByEmail(email).orElse(null);
+            
+            if (user != null) {
+                // User exists by email - check if they have roles (fully registered)
+                if (user.getRoles() != null && !user.getRoles().isEmpty()) {
+                    // User is fully registered - link OAuth account and login
+                    user.setOauthProvider(provider);
+                    user.setOauthProviderId(providerId);
+                    user.setOauthName(name);
+                    user.setOauthPictureUrl(pictureUrl);
+                    user.setUpdatedAt(LocalDateTime.now());
+                    user = userRepository.save(user);
+                    
+                    // Generate JWT token for existing registered user
+                    // Extract role names as comma-separated string
+                    String rolesString = user.getRoles().stream()
+                            .map(Role::getName)
+                            .collect(Collectors.joining(","));
 
-        if (user == null) {
-            // Check if user exists by email (for account linking)
-            if (email != null) {
-                user = userRepository.findByEmail(email).orElse(null);
-                
-                if (user != null) {
-                    // Link OAuth account to existing user
+                    String accessToken = jwtUtil.generateToken(user.getEmail(), rolesString);
+
+                    // Extract role names
+                    Set<String> roleNames = user.getRoles().stream()
+                            .map(Role::getName)
+                            .collect(Collectors.toSet());
+
+                    return AuthResponse.builder()
+                            .id(user.getId())
+                            .username(user.getUsername())
+                            .email(user.getEmail())
+                            .token(accessToken)
+                            .refreshToken(null)
+                            .roles(roleNames)
+                            .build();
+                } else {
+                    // User exists but not fully registered - redirect to registration
+                    // Link OAuth account first
                     user.setOauthProvider(provider);
                     user.setOauthProviderId(providerId);
                     user.setOauthName(name);
                     user.setOauthPictureUrl(pictureUrl);
                     user = userRepository.save(user);
+                    
+                    return AuthResponse.builder()
+                            .id(user.getId())
+                            .username(user.getUsername())
+                            .email(user.getEmail())
+                            .token(null) // No token - registration pending
+                            .refreshToken(null)
+                            .roles(null)
+                            .emailNotRegistered(true) // Email exists but not registered
+                            .build();
                 }
             }
         }
 
+        // SECOND: Check if user exists by OAuth provider ID (for account linking)
         if (user == null) {
-            // Create new user with pending registration flag
-            // User will need to complete registration with username, password, and role
+            user = userRepository.findByOauthProviderAndOauthProviderId(provider, providerId)
+                    .orElse(null);
+        }
+
+        if (user == null) {
+            // User doesn't exist - create pending user for registration
             user = createPendingOAuthUser(provider, providerId, email, name, pictureUrl);
             
             // Return response indicating registration is pending
-            // Frontend will redirect to registration completion page
             return AuthResponse.builder()
                     .id(user.getId())
                     .username(user.getUsername())
@@ -82,11 +123,16 @@ public class OAuth2ServiceImpl implements OAuth2Service {
                     .token(null) // No token yet - registration pending
                     .refreshToken(null)
                     .roles(null) // No roles yet
+                    .emailNotRegistered(true) // Email not registered
                     .build();
         } else {
-            // Existing user - check if registration is complete
-            if (user.getPassword() == null && user.getRoles() == null || user.getRoles().isEmpty()) {
+            // Existing OAuth user - check if registration is complete
+            if (user.getPassword() == null || user.getRoles() == null || user.getRoles().isEmpty()) {
                 // Registration not complete - return pending response
+                user.setOauthName(name);
+                user.setOauthPictureUrl(pictureUrl);
+                user = userRepository.save(user);
+                
                 return AuthResponse.builder()
                         .id(user.getId())
                         .username(user.getUsername())
@@ -94,6 +140,7 @@ public class OAuth2ServiceImpl implements OAuth2Service {
                         .token(null)
                         .refreshToken(null)
                         .roles(null)
+                        .emailNotRegistered(true) // Registration pending
                         .build();
             }
             
@@ -105,19 +152,12 @@ public class OAuth2ServiceImpl implements OAuth2Service {
         }
 
         // Generate JWT token for existing complete users
-        // Convert roles to authorities
-        Set<org.springframework.security.core.GrantedAuthority> authorities = user.getRoles().stream()
-                .map(role -> new org.springframework.security.core.authority.SimpleGrantedAuthority(
-                    "ROLE_" + role.getName().toUpperCase()))
-                .collect(Collectors.toSet());
-        
-        Authentication authentication = new UsernamePasswordAuthenticationToken(
-            user.getEmail(),
-            null,
-            authorities
-        );
+        // Extract role names as comma-separated string
+        String rolesString = user.getRoles().stream()
+                .map(Role::getName)
+                .collect(Collectors.joining(","));
 
-        String accessToken = jwtUtil.generateToken(authentication);
+        String accessToken = jwtUtil.generateToken(user.getEmail(), rolesString);
 
         // Extract role names
         Set<String> roleNames = user.getRoles().stream()
@@ -150,32 +190,80 @@ public class OAuth2ServiceImpl implements OAuth2Service {
         }
         
         // Update user with registration details
-        user.setUsername(request.getUsername());
+        // Auto-generate username from email if not provided
+        String username = request.getUsername();
+        if (username == null || username.trim().isEmpty()) {
+            // Generate username from email (part before @)
+            String email = user.getEmail();
+            if (email != null && !email.isEmpty()) {
+                username = email.split("@")[0];
+                // Clean username (remove special characters)
+                username = username.replaceAll("[^a-zA-Z0-9]", "");
+                if (username.isEmpty()) {
+                    username = user.getOauthProvider().toLowerCase() + "_" + user.getOauthProviderId().substring(0, Math.min(8, user.getOauthProviderId().length()));
+                }
+            } else {
+                username = user.getOauthProvider().toLowerCase() + "_" + user.getOauthProviderId().substring(0, Math.min(8, user.getOauthProviderId().length()));
+            }
+            
+            // Ensure username is unique
+            String baseUsername = username;
+            int counter = 1;
+            while (userRepository.existsByUsername(username)) {
+                username = baseUsername + counter;
+                counter++;
+            }
+        }
+        
+        // Check if username is already taken by another user
+        if (userRepository.existsByUsername(username) && !username.equals(user.getUsername())) {
+            throw new RuntimeException("Username already exists");
+        }
+        
+        user.setUsername(username);
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         
         // Set role
-        Role role = roleRepository.findByName(request.getRole().toUpperCase())
+        String roleName = request.getRole().toUpperCase();
+        Role role = roleRepository.findByName(roleName)
                 .orElseThrow(() -> new RuntimeException("Role not found: " + request.getRole()));
         Set<Role> roles = new HashSet<>();
         roles.add(role);
         user.setRoles(roles);
         
+        // Handle admin username linking (only for SALES/SUPPORT, not for ADMIN)
+        if (!"ADMIN".equals(roleName)) {
+            // ADMIN username is required for SALES/SUPPORT registration
+            if (request.getAdminUsername() == null || request.getAdminUsername().trim().isEmpty()) {
+                throw new RuntimeException("Admin username is required for SALES and SUPPORT registration. Please provide the admin's username.");
+            }
+            
+            // Find admin by username
+            User admin = userRepository.findByUsername(request.getAdminUsername())
+                    .orElseThrow(() -> new RuntimeException("Admin not found with username: " + request.getAdminUsername() + ". Please check the admin username."));
+            
+            // Verify admin has ADMIN role (not SUPER_ADMIN)
+            boolean isAdmin = admin.getRoles().stream()
+                    .anyMatch(r -> "ADMIN".equals(r.getName()));
+            
+            if (!isAdmin) {
+                throw new RuntimeException("The provided username does not belong to an ADMIN account. Only ADMIN accounts can have registered users.");
+            }
+            
+            // Link user to admin
+            user.setParentAdminId(admin.getId());
+        }
+        // ADMIN users don't need parent_admin_id (they are top-level)
+        
         user.setUpdatedAt(LocalDateTime.now());
         user = userRepository.save(user);
         
         // Generate JWT token
-        Set<org.springframework.security.core.GrantedAuthority> authorities = user.getRoles().stream()
-                .map(r -> new org.springframework.security.core.authority.SimpleGrantedAuthority(
-                    "ROLE_" + r.getName().toUpperCase()))
-                .collect(Collectors.toSet());
-        
-        Authentication authentication = new UsernamePasswordAuthenticationToken(
-            user.getEmail(),
-            null,
-            authorities
-        );
+        String rolesString = user.getRoles().stream()
+                .map(Role::getName)
+                .collect(Collectors.joining(","));
 
-        String accessToken = jwtUtil.generateToken(authentication);
+        String accessToken = jwtUtil.generateToken(user.getEmail(), rolesString);
 
         // Extract role names
         Set<String> roleNames = user.getRoles().stream()
@@ -246,7 +334,9 @@ public class OAuth2ServiceImpl implements OAuth2Service {
         
         user.setUsername(username);
         user.setEmail(finalEmail);
-        user.setPassword(null); // OAuth users don't have passwords
+        // Set temporary password - will be replaced during registration completion
+        // Use a secure random placeholder that will never be used for login
+        user.setPassword(passwordEncoder.encode("OAUTH_TEMP_PASSWORD_" + providerId + "_" + System.currentTimeMillis()));
         user.setOauthProvider(provider.toUpperCase());
         user.setOauthProviderId(providerId);
         user.setOauthName(name);

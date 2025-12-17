@@ -18,6 +18,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/leads")
@@ -31,9 +32,12 @@ public class LeadController {
     // CREATE
     @PostMapping
     @Operation(summary = "Create a new lead", description = "Creates a new lead with the provided details")
-    public ResponseEntity<LeadResponse> createLead(@Valid @RequestBody LeadRequest request) {
+    public ResponseEntity<Map<String, Object>> createLead(@Valid @RequestBody LeadRequest request) {
         LeadResponse response = leadService.createLead(request);
-        return ResponseEntity.status(201).body(response);
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("data", response);
+        result.put("message", "Lead added successfully");
+        return ResponseEntity.status(201).body(result);
     }
 
     // GET BY ID
@@ -100,20 +104,25 @@ public class LeadController {
     // UPDATE
     @PutMapping("/{id}")
     @Operation(summary = "Update lead", description = "Updates a lead's details by their ID")
-    public ResponseEntity<LeadResponse> updateLead(
+    public ResponseEntity<Map<String, Object>> updateLead(
             @Parameter(description = "ID of the lead to update") @PathVariable Long id,
             @Valid @RequestBody LeadRequest request) {
         LeadResponse response = leadService.updateLead(id, request);
-        return ResponseEntity.ok(response);
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("data", response);
+        result.put("message", "Lead updated successfully");
+        return ResponseEntity.ok(result);
     }
 
     // DELETE
     @DeleteMapping("/{id}")
     @Operation(summary = "Delete lead", description = "Deletes a lead by their ID")
-    public ResponseEntity<Void> deleteLead(
+    public ResponseEntity<Map<String, Object>> deleteLead(
             @Parameter(description = "ID of the lead to delete") @PathVariable Long id) {
         leadService.deleteLead(id);
-        return ResponseEntity.noContent().build();
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("message", "Lead deleted successfully");
+        return ResponseEntity.ok(result);
     }
 
     // ASSIGN LEAD TO USER

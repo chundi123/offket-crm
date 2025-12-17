@@ -177,6 +177,17 @@ crm:
   sales:
     inbox: ${CRM_SALES_INBOX:sales-team@yourcompany.com}
 
+# PhonePe Configuration
+phonepe:
+  merchant:
+    id: ${PHONEPE_MERCHANT_ID:}
+  salt:
+    key: ${PHONEPE_SALT_KEY:}
+  api:
+    url: ${PHONEPE_API_URL:https://api.phonepe.com}
+  webhook:
+    url: ${PHONEPE_WEBHOOK_URL:}
+
 # PRODUCTION: Enhanced logging configuration
 logging:
   level:

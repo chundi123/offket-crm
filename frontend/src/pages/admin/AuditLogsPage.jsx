@@ -4,6 +4,7 @@ import Button from '../../components/ui/Button'
 import Card from '../../components/ui/Card'
 import Loader from '../../components/ui/Loader'
 import Pagination from '../../components/ui/Pagination'
+import auditApi from '../../api/auditApi'
 import {
   MagnifyingGlassIcon,
   FunnelIcon,
@@ -19,138 +20,112 @@ const AuditLogsPage = () => {
   const [logs, setLogs] = useState([])
   const [currentPage, setCurrentPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
-  const [filterOpen, setFilterOpen] = useState(false)
-
-  // Mock data for audit logs
-  const mockLogs = [
-    {
-      id: 1,
-      user: 'John Doe',
-      action: 'Created',
-      resource: 'Lead',
-      resourceId: 'LD-12345',
-      timestamp: '2023-06-15 14:30:22',
-      ip: '192.168.1.100',
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/114.0.0.0'
-    },
-    {
-      id: 2,
-      user: 'Jane Smith',
-      action: 'Updated',
-      resource: 'Deal',
-      resourceId: 'DL-67890',
-      timestamp: '2023-06-15 13:45:17',
-      ip: '192.168.1.101',
-      userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari/605.1.15'
-    },
-    {
-      id: 3,
-      user: 'Bob Johnson',
-      action: 'Deleted',
-      resource: 'Contact',
-      resourceId: 'CT-54321',
-      timestamp: '2023-06-15 12:20:05',
-      ip: '192.168.1.102',
-      userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Firefox/114.0'
-    },
-    {
-      id: 4,
-      user: 'Alice Williams',
-      action: 'Viewed',
-      resource: 'Report',
-      resourceId: 'RP-98765',
-      timestamp: '2023-06-15 11:15:33',
-      ip: '192.168.1.103',
-      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_5 like Mac OS X) Mobile/15E148'
-    },
-    {
-      id: 5,
-      user: 'Charlie Brown',
-      action: 'Exported',
-      resource: 'Data',
-      resourceId: 'DT-11111',
-      timestamp: '2023-06-15 10:05:42',
-      ip: '192.168.1.104',
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Edge/114.0.1823.51'
-    },
-    {
-      id: 6,
-      user: 'Diana Miller',
-      action: 'Logged in',
-      resource: 'User',
-      resourceId: 'USR-22222',
-      timestamp: '2023-06-15 09:30:11',
-      ip: '192.168.1.105',
-      userAgent: 'Mozilla/5.0 (Android 13; Mobile; rv:109.0) Gecko/114.0 Firefox/114.0'
-    },
-    {
-      id: 7,
-      user: 'Ethan Davis',
-      action: 'Modified',
-      resource: 'Settings',
-      resourceId: 'ST-33333',
-      timestamp: '2023-06-15 08:45:29',
-      ip: '192.168.1.106',
-      userAgent: 'Mozilla/5.0 (iPad; CPU OS 16_5 like Mac OS X) Mobile/15E148'
-    },
-    {
-      id: 8,
-      user: 'Fiona Clark',
-      action: 'Created',
-      resource: 'Task',
-      resourceId: 'TS-44444',
-      timestamp: '2023-06-15 07:20:55',
-      ip: '192.168.1.107',
-      userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/114.0.0.0'
-    }
-  ]
+  const [totalElements, setTotalElements] = useState(0)
+  const [searchTerm, setSearchTerm] = useState('')
+  const [filterAction, setFilterAction] = useState('ALL')
+  const [filterEntityType, setFilterEntityType] = useState('ALL')
 
   useEffect(() => {
-    setLoading(true)
-    // Simulate API call
-    setTimeout(() => {
-      setLogs(mockLogs)
-      setTotalPages(5)
+    fetchAuditLogs()
+  }, [currentPage, filterAction, filterEntityType])
+
+  const fetchAuditLogs = async () => {
+    try {
+      setLoading(true)
+      const params = {
+        page: currentPage - 1,
+        size: 20,
+        sortBy: 'timestamp',
+        sortDir: 'desc'
+      }
+      
+      const response = await auditApi.getAll(params)
+      const data = response.data
+      
+      // Filter by action and entity type
+      let filteredLogs = data.content || []
+      
+      if (filterAction !== 'ALL') {
+        filteredLogs = filteredLogs.filter(log => 
+          log.action && log.action.toUpperCase() === filterAction.toUpperCase()
+        )
+      }
+      
+      if (filterEntityType !== 'ALL') {
+        filteredLogs = filteredLogs.filter(log => 
+          log.entityType && log.entityType.toUpperCase() === filterEntityType.toUpperCase()
+        )
+      }
+      
+      // Search filter
+      if (searchTerm) {
+        filteredLogs = filteredLogs.filter(log => 
+          (log.username && log.username.toLowerCase().includes(searchTerm.toLowerCase())) ||
+          (log.action && log.action.toLowerCase().includes(searchTerm.toLowerCase())) ||
+          (log.entityType && log.entityType.toLowerCase().includes(searchTerm.toLowerCase()))
+        )
+      }
+      
+      setLogs(filteredLogs)
+      setTotalPages(data.totalPages || 1)
+      setTotalElements(data.totalElements || 0)
+    } catch (error) {
+      console.error('Error fetching audit logs:', error)
+    } finally {
       setLoading(false)
-    }, 800)
-  }, [currentPage])
+    }
+  }
 
   const getActionIcon = (action) => {
-    switch (action) {
-      case 'Created':
-        return <UserIcon className="h-5 w-5 text-green-500" />
-      case 'Updated':
-      case 'Modified':
-        return <CogIcon className="h-5 w-5 text-blue-500" />
-      case 'Deleted':
-        return <ExclamationTriangleIcon className="h-5 w-5 text-red-500" />
-      case 'Viewed':
-      case 'Logged in':
-        return <DocumentTextIcon className="h-5 w-5 text-purple-500" />
-      case 'Exported':
-        return <ArrowPathIcon className="h-5 w-5 text-yellow-500" />
-      default:
-        return <DocumentTextIcon className="h-5 w-5 text-gray-500" />
+    const actionUpper = action ? action.toUpperCase() : ''
+    if (actionUpper.includes('CREATE')) {
+      return <UserIcon className="h-5 w-5 text-green-500" />
+    } else if (actionUpper.includes('UPDATE') || actionUpper.includes('MODIFY')) {
+      return <CogIcon className="h-5 w-5 text-blue-500" />
+    } else if (actionUpper.includes('DELETE')) {
+      return <ExclamationTriangleIcon className="h-5 w-5 text-red-500" />
+    } else if (actionUpper.includes('LOGIN') || actionUpper.includes('VIEW')) {
+      return <DocumentTextIcon className="h-5 w-5 text-purple-500" />
+    } else {
+      return <DocumentTextIcon className="h-5 w-5 text-gray-500" />
     }
   }
 
   const getActionClass = (action) => {
-    switch (action) {
-      case 'Created':
-        return 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
-      case 'Updated':
-      case 'Modified':
-        return 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
-      case 'Deleted':
-        return 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
-      case 'Viewed':
-      case 'Logged in':
-        return 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
-      case 'Exported':
-        return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-400'
-      default:
-        return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
+    const actionUpper = action ? action.toUpperCase() : ''
+    if (actionUpper.includes('CREATE')) {
+      return 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
+    } else if (actionUpper.includes('UPDATE') || actionUpper.includes('MODIFY')) {
+      return 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400'
+    } else if (actionUpper.includes('DELETE')) {
+      return 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
+    } else if (actionUpper.includes('LOGIN') || actionUpper.includes('VIEW')) {
+      return 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
+    } else {
+      return 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
     }
+  }
+
+  const formatTimestamp = (timestamp) => {
+    if (!timestamp) return 'N/A'
+    try {
+      const date = new Date(timestamp)
+      return date.toLocaleString('en-US', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      })
+    } catch (e) {
+      return timestamp
+    }
+  }
+
+  const formatAction = (action) => {
+    if (!action) return 'Unknown'
+    return action.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())
   }
 
   return (
@@ -160,14 +135,15 @@ const AuditLogsPage = () => {
           <div>
             <h1 className="text-2xl font-bold text-gray-900 dark:text-white">Audit Logs</h1>
             <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-              Track user activities and system events
+              Track user activities and system events in real-time
             </p>
           </div>
           <div className="mt-4 flex space-x-3 md:mt-0">
-            <Button variant="outline" icon={<FunnelIcon className="h-5 w-5" />}>
-              Filter
-            </Button>
-            <Button variant="outline" icon={<ArrowPathIcon className="h-5 w-5" />}>
+            <Button 
+              variant="outline" 
+              icon={<ArrowPathIcon className="h-5 w-5" />}
+              onClick={fetchAuditLogs}
+            >
               Refresh
             </Button>
           </div>
@@ -182,25 +158,40 @@ const AuditLogsPage = () => {
               <input
                 type="text"
                 placeholder="Search logs..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                onKeyPress={(e) => e.key === 'Enter' && fetchAuditLogs()}
                 className="block w-full pl-10 pr-3 py-2 border border-gray-300 dark:border-gray-600 rounded-md leading-5 bg-white dark:bg-gray-700 placeholder-gray-500 dark:placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm text-gray-900 dark:text-white"
               />
             </div>
             
             <div className="flex space-x-3">
-              <select className="block w-full md:w-40 pl-3 pr-10 py-2 text-base border-gray-300 dark:border-gray-600 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
-                <option>All Actions</option>
-                <option>Created</option>
-                <option>Updated</option>
-                <option>Deleted</option>
-                <option>Viewed</option>
+              <select 
+                value={filterAction}
+                onChange={(e) => setFilterAction(e.target.value)}
+                className="block w-full md:w-40 pl-3 pr-10 py-2 text-base border-gray-300 dark:border-gray-600 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+              >
+                <option value="ALL">All Actions</option>
+                <option value="CREATE">Created</option>
+                <option value="UPDATE">Updated</option>
+                <option value="DELETE">Deleted</option>
+                <option value="LOGIN">Login</option>
+                <option value="LOGOUT">Logout</option>
               </select>
               
-              <select className="block w-full md:w-40 pl-3 pr-10 py-2 text-base border-gray-300 dark:border-gray-600 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white">
-                <option>All Resources</option>
-                <option>Leads</option>
-                <option>Deals</option>
-                <option>Contacts</option>
-                <option>Users</option>
+              <select 
+                value={filterEntityType}
+                onChange={(e) => setFilterEntityType(e.target.value)}
+                className="block w-full md:w-40 pl-3 pr-10 py-2 text-base border-gray-300 dark:border-gray-600 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm rounded-md bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+              >
+                <option value="ALL">All Resources</option>
+                <option value="LEAD">Leads</option>
+                <option value="DEAL">Deals</option>
+                <option value="CONTACT">Contacts</option>
+                <option value="TICKET">Tickets</option>
+                <option value="TASK">Tasks</option>
+                <option value="USER">Users</option>
+                <option value="AUTHENTICATION">Authentication</option>
               </select>
             </div>
           </div>
@@ -233,53 +224,73 @@ const AuditLogsPage = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-200 dark:divide-gray-700 bg-white dark:bg-gray-800">
-                {logs.map((log) => (
-                  <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
-                    <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-900 dark:text-white sm:pl-6">
-                      <div className="flex items-center">
-                        <div className="h-10 w-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-                          <UserIcon className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                {logs.length > 0 ? (
+                  logs.map((log) => (
+                    <tr key={log.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                      <td className="whitespace-nowrap py-4 pl-4 pr-3 text-sm font-medium text-gray-900 dark:text-white sm:pl-6">
+                        <div className="flex items-center">
+                          <div className="h-10 w-10 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
+                            <UserIcon className="h-6 w-6 text-blue-600 dark:text-blue-400" />
+                          </div>
+                          <div className="ml-4">
+                            <div className="font-medium">{log.username || 'System'}</div>
+                            {log.entityId && (
+                              <div className="text-gray-500 dark:text-gray-400">ID: {log.entityId}</div>
+                            )}
+                          </div>
                         </div>
-                        <div className="ml-4">
-                          <div className="font-medium">{log.user}</div>
-                          <div className="text-gray-500 dark:text-gray-400">{log.resourceId}</div>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-4 text-sm">
+                        <div className="flex items-center">
+                          {getActionIcon(log.action)}
+                          <span className={`ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getActionClass(log.action)}`}>
+                            {formatAction(log.action)}
+                          </span>
                         </div>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-gray-400">
+                        <div>
+                          <div className="font-medium">{log.entityType || 'N/A'}</div>
+                          {log.entityId && (
+                            <div className="text-gray-500 dark:text-gray-400">#{log.entityId}</div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-gray-400">
+                        {formatTimestamp(log.timestamp)}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-gray-400">
+                        {log.ipAddress || 'N/A'}
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan="5" className="px-6 py-12 text-center">
+                      <div className="text-gray-500 dark:text-gray-400">
+                        <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <p className="mt-2 text-sm font-medium">No audit logs found</p>
+                        <p className="mt-1 text-xs">Try adjusting your search or filter criteria</p>
                       </div>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-4 text-sm">
-                      <div className="flex items-center">
-                        {getActionIcon(log.action)}
-                        <span className={`ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${getActionClass(log.action)}`}>
-                          {log.action}
-                        </span>
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-gray-400">
-                      <div>
-                        <div className="font-medium">{log.resource}</div>
-                        <div className="text-gray-500 dark:text-gray-400">{log.resourceId}</div>
-                      </div>
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-gray-400">
-                      {log.timestamp}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-4 text-sm text-gray-500 dark:text-gray-400">
-                      {log.ip}
                     </td>
                   </tr>
-                ))}
+                )}
               </tbody>
             </table>
             
-            <div className="bg-white dark:bg-gray-800 px-4 py-3 border-t border-gray-200 dark:border-gray-700 sm:px-6">
-              <Pagination
-                currentPage={currentPage}
-                totalPages={totalPages}
-                onPageChange={setCurrentPage}
-                hasNextPage={currentPage < totalPages}
-                hasPrevPage={currentPage > 1}
-              />
-            </div>
+            {logs.length > 0 && (
+              <div className="bg-white dark:bg-gray-800 px-4 py-3 border-t border-gray-200 dark:border-gray-700 sm:px-6">
+                <Pagination
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={setCurrentPage}
+                  hasNextPage={currentPage < totalPages}
+                  hasPrevPage={currentPage > 1}
+                />
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -2,10 +2,16 @@ package com.offket.crm.serviceimpl;
 
 import com.offket.crm.dto.PageResponse;
 import com.offket.crm.model.AuditLog;
+import com.offket.crm.model.User;
 import com.offket.crm.repository.AuditLogRepository;
+import com.offket.crm.repository.UserRepository;
 import com.offket.crm.service.AuditLogService;
+import com.offket.crm.service.SecurityService;
+import com.offket.crm.service.WebSocketNotificationService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,9 +23,18 @@ import java.util.stream.Collectors;
 public class AuditLogServiceImpl implements AuditLogService {
 
     private final AuditLogRepository auditLogRepository;
+    private final SecurityService securityService;
+    private final UserRepository userRepository;
+    
+    @Autowired(required = false)
+    private WebSocketNotificationService webSocketNotificationService;
 
-    public AuditLogServiceImpl(AuditLogRepository auditLogRepository) {
+    public AuditLogServiceImpl(AuditLogRepository auditLogRepository, 
+                               SecurityService securityService,
+                               UserRepository userRepository) {
         this.auditLogRepository = auditLogRepository;
+        this.securityService = securityService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -40,11 +55,42 @@ public class AuditLogServiceImpl implements AuditLogService {
                 .timestamp(LocalDateTime.now())
                 .build();
 
-        auditLogRepository.save(auditLog);
+        AuditLog saved = auditLogRepository.save(auditLog);
+        
+        // Send real-time WebSocket notification for new audit log
+        if (webSocketNotificationService != null) {
+            try {
+                webSocketNotificationService.broadcastAuditLog(saved);
+            } catch (Exception e) {
+                // Ignore WebSocket errors - audit logging should not fail
+                org.slf4j.LoggerFactory.getLogger(AuditLogServiceImpl.class)
+                    .debug("Could not send WebSocket notification for audit log: {}", e.getMessage());
+            }
+        }
     }
 
     @Override
     public PageResponse<AuditLog> getUserActions(Long userId, Pageable pageable) {
+        // Validate admin context access
+        User currentUser = securityService.getCurrentUser();
+        Long adminContextId = securityService.getAdminContextId(currentUser);
+        
+        // Check if viewing own actions or if user is in admin's context
+        if (!userId.equals(currentUser.getId())) {
+            if (adminContextId == null) {
+                // SUPER_ADMIN can view any user's actions
+            } else {
+                // Regular ADMIN can only view actions of users in their context
+                User targetUser = userRepository.findById(userId)
+                    .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("User not found"));
+                Long targetUserAdminId = securityService.getAdminContextId(targetUser);
+                if (!adminContextId.equals(targetUserAdminId)) {
+                    throw new AccessDeniedException(
+                        "Cannot view audit logs for user outside your admin context");
+                }
+            }
+        }
+        
         Page<AuditLog> auditLogs = auditLogRepository.findByUserId(userId, pageable);
         return new PageResponse<>(
                 auditLogs.getContent(),
@@ -57,7 +103,18 @@ public class AuditLogServiceImpl implements AuditLogService {
 
     @Override
     public PageResponse<AuditLog> getActionsByType(String action, Pageable pageable) {
-        Page<AuditLog> auditLogs = auditLogRepository.findByAction(action, pageable);
+        // Filter by admin context
+        java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
+        Page<AuditLog> auditLogs;
+        
+        if (adminContextUserIds.isEmpty()) {
+            // SUPER_ADMIN - can see all audit logs
+            auditLogs = auditLogRepository.findByAction(action, pageable);
+        } else {
+            // Regular ADMIN - see only audit logs from their admin context
+            auditLogs = auditLogRepository.findByAdminContextUserIdsAndAction(adminContextUserIds, action, pageable);
+        }
+        
         return new PageResponse<>(
                 auditLogs.getContent(),
                 auditLogs.getNumber(),
@@ -88,6 +145,22 @@ public class AuditLogServiceImpl implements AuditLogService {
 
     @Override
     public PageResponse<AuditLog> getUserLoginHistory(Long userId, Pageable pageable) {
+        // Validate admin context access (same as getUserActions)
+        User currentUser = securityService.getCurrentUser();
+        Long adminContextId = securityService.getAdminContextId(currentUser);
+        
+        if (!userId.equals(currentUser.getId())) {
+            if (adminContextId != null) {
+                User targetUser = userRepository.findById(userId)
+                    .orElseThrow(() -> new AccessDeniedException("User not found"));
+                Long targetUserAdminId = securityService.getAdminContextId(targetUser);
+                if (!adminContextId.equals(targetUserAdminId)) {
+                    throw new AccessDeniedException(
+                        "Cannot view login history for user outside your admin context");
+                }
+            }
+        }
+        
         Page<AuditLog> loginLogs = auditLogRepository.findByUserIdAndAction(userId, "LOGIN", pageable);
         return new PageResponse<>(
                 loginLogs.getContent(),
@@ -118,7 +191,37 @@ public class AuditLogServiceImpl implements AuditLogService {
 
     @Override
     public PageResponse<AuditLog> getEntityChangeHistory(String entityType, Long entityId, Pageable pageable) {
-        Page<AuditLog> auditLogs = auditLogRepository.findByEntityTypeAndEntityId(entityType, entityId, pageable);
+        // Filter by admin context - only show changes made by users in admin context
+        java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
+        Page<AuditLog> auditLogs;
+        
+        if (adminContextUserIds.isEmpty()) {
+            // SUPER_ADMIN - can see all entity changes
+            auditLogs = auditLogRepository.findByEntityTypeAndEntityId(entityType, entityId, pageable);
+        } else {
+            // Regular ADMIN - filter to only show changes by users in their context
+            Page<AuditLog> allChanges = auditLogRepository.findByEntityTypeAndEntityId(entityType, entityId, pageable);
+            // Filter in memory (could be optimized with a query)
+            List<AuditLog> filteredChanges = allChanges.getContent().stream()
+                .filter(log -> log.getUserId() != null && adminContextUserIds.contains(log.getUserId()))
+                .collect(java.util.stream.Collectors.toList());
+            
+            // Create a custom page response
+            int start = (int) pageable.getOffset();
+            int end = Math.min(start + pageable.getPageSize(), filteredChanges.size());
+            List<AuditLog> paginatedChanges = start < filteredChanges.size() ? 
+                filteredChanges.subList(start, end) : java.util.Collections.emptyList();
+            
+            return new PageResponse<>(
+                paginatedChanges,
+                pageable.getPageNumber(),
+                pageable.getPageSize(),
+                (long) filteredChanges.size(),
+                (int) Math.ceil((double) filteredChanges.size() / pageable.getPageSize())
+            );
+        }
+        
+        // SUPER_ADMIN path
         return new PageResponse<>(
                 auditLogs.getContent(),
                 auditLogs.getNumber(),
@@ -136,7 +239,18 @@ public class AuditLogServiceImpl implements AuditLogService {
 
     @Override
     public PageResponse<AuditLog> getAuditLogsByEntityType(String entityType, Pageable pageable) {
-        Page<AuditLog> auditLogs = auditLogRepository.findByEntityType(entityType, pageable);
+        // Filter by admin context
+        java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
+        Page<AuditLog> auditLogs;
+        
+        if (adminContextUserIds.isEmpty()) {
+            // SUPER_ADMIN - can see all audit logs
+            auditLogs = auditLogRepository.findByEntityType(entityType, pageable);
+        } else {
+            // Regular ADMIN - see only audit logs from their admin context
+            auditLogs = auditLogRepository.findByAdminContextUserIdsAndEntityType(adminContextUserIds, entityType, pageable);
+        }
+        
         return new PageResponse<>(
                 auditLogs.getContent(),
                 auditLogs.getNumber(),
@@ -155,8 +269,18 @@ public class AuditLogServiceImpl implements AuditLogService {
     @Transactional(readOnly = true)
     public PageResponse<AuditLog> getAuditLogsByDateRange(LocalDateTime startDate,
                                                          LocalDateTime endDate, Pageable pageable) {
-        // Use paginated query to prevent loading all records into memory
-        Page<AuditLog> auditLogs = auditLogRepository.findByTimestampBetween(startDate, endDate, pageable);
+        // Filter by admin context
+        java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
+        Page<AuditLog> auditLogs;
+        
+        if (adminContextUserIds.isEmpty()) {
+            // SUPER_ADMIN - can see all audit logs
+            auditLogs = auditLogRepository.findByTimestampBetween(startDate, endDate, pageable);
+        } else {
+            // Regular ADMIN - see only audit logs from their admin context
+            auditLogs = auditLogRepository.findByAdminContextUserIdsAndDateRange(adminContextUserIds, startDate, endDate, pageable);
+        }
+        
         return new PageResponse<>(
                 auditLogs.getContent(),
                 auditLogs.getNumber(),
@@ -178,7 +302,18 @@ public class AuditLogServiceImpl implements AuditLogService {
 
     @Override
     public PageResponse<AuditLog> getAllAuditLogs(Pageable pageable) {
-        Page<AuditLog> auditLogs = auditLogRepository.findAll(pageable);
+        // Filter by admin context
+        java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
+        Page<AuditLog> auditLogs;
+        
+        if (adminContextUserIds.isEmpty()) {
+            // SUPER_ADMIN - can see all audit logs
+            auditLogs = auditLogRepository.findAll(pageable);
+        } else {
+            // Regular ADMIN - see only audit logs from their admin context
+            auditLogs = auditLogRepository.findByAdminContextUserIds(adminContextUserIds, pageable);
+        }
+        
         return new PageResponse<>(
                 auditLogs.getContent(),
                 auditLogs.getNumber(),

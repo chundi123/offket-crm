@@ -7,7 +7,7 @@ spring:
     # Set DB_HOST, DB_PORT, DB_NAME, DB_USERNAME, DB_PASSWORD, DB_USE_SSL
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:crm_db}?useSSL=${DB_USE_SSL:false}&requireSSL=${DB_REQUIRE_SSL:false}&serverTimezone=UTC&allowPublicKeyRetrieval=${DB_ALLOW_PUBLIC_KEY:false}
     username: ${DB_USERNAME:root}
-    password: ${DB_PASSWORD:}
+    password: ${DB_PASSWORD:chandra@123}
     driver-class-name: com.mysql.cj.jdbc.Driver
     # PRODUCTION-READY: Connection pool configuration
     hikari:
@@ -46,23 +46,36 @@ spring:
       
   # ENTERPRISE-GRADE: Email Configuration
   # CRITICAL: Configure these for forgot password and verification codes to work
+  # SECURITY: Email verification is MANDATORY - registration will fail if email cannot be sent
   # For Gmail: Use App Password (not regular password)
   # Generate App Password: https://myaccount.google.com/apppasswords
+  # Steps:
+  # 1. Enable 2-Step Verification: https://myaccount.google.com/security
+  # 2. Generate App Password: https://myaccount.google.com/apppasswords
+  # 3. Set MAIL_USERNAME and MAIL_PASSWORD environment variables
+  # 4. Restart Spring Boot
   mail:
-    # PRODUCTION: All email credentials must be set via environment variables
+    # TEMPORARY: Set directly for immediate use (will move back to env vars)
     host: ${MAIL_HOST:smtp.gmail.com}
     port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME:}
-    password: ${MAIL_PASSWORD:}
+    username: chandramohan4854@gmail.com
+    password: frcn ceaa jexq xdpb
     properties:
       mail:
         smtp:
           auth: true
           starttls:
             enable: true
+            required: true
           connectiontimeout: 30000
           timeout: 30000
           writetimeout: 30000
+          # Additional properties for better compatibility
+          socketFactory:
+            class: javax.net.ssl.SSLSocketFactory
+            fallback: false
+          socketFactoryPort: 587
+          quitwait: false
 
   # ENTERPRISE-GRADE: OAuth2 Configuration
   # CRITICAL: Configure OAuth client IDs and secrets for Google and GitHub login
@@ -72,6 +85,8 @@ spring:
   # 2. Create OAuth 2.0 Client ID
   # 3. Add authorized redirect URI: http://localhost:8080/login/oauth2/code/google
   # 4. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET environment variables
+  #    - Run: .\set-oauth-permanent.ps1 (Windows)
+  #    - Or set manually in System Environment Variables
   #
   # GitHub OAuth Setup:
   # 1. Go to https://github.com/settings/developers
@@ -83,8 +98,9 @@ spring:
       client:
         registration:
           google:
-            client-id: ${GOOGLE_CLIENT_ID:your-google-client-id}
-            client-secret: ${GOOGLE_CLIENT_SECRET:your-google-client-secret}
+            # OAuth credentials - set directly for immediate use
+            client-id: 1008656029900-do480riqjlgs0prfvbt5k7btc5uo37jt.apps.googleusercontent.com
+            client-secret: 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
             scope:
               - openid
               - profile
@@ -116,7 +132,8 @@ spring:
 jwt:
   # PRODUCTION: JWT secret MUST be set via JWT_SECRET environment variable
   # Generate a strong secret: openssl rand -base64 64
-  secret: ${JWT_SECRET:}
+  # DEVELOPMENT: Default secret (CHANGE IN PRODUCTION!)
+  secret: ${JWT_SECRET:offket-crm-development-secret-key-2025-change-in-production-minimum-32-characters-long}
   expiration: 3600000 # 1 hour
   refresh-expiration: 604800000 # 7 days
 
@@ -213,6 +230,7 @@ logging:
     org.hibernate.SQL: OFF
     org.hibernate.type.descriptor.sql.BasicBinder: OFF
     org.springframework.scheduling: WARN
+    org.springframework.security.config.annotation.authentication.configuration.InitializeUserDetailsBeanManagerConfigurer: ERROR
     com.offket.crm.serviceimpl.AutomationRuleServiceImpl: WARN
     com.offket.crm.serviceimpl.SLAServiceImpl: WARN
     com.offket.crm.serviceimpl.EscalationServiceImpl: WARN

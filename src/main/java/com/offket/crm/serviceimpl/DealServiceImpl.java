@@ -15,6 +15,8 @@ import com.offket.crm.service.AiDealProbabilityService;
 import com.offket.crm.service.DealService;
 import com.offket.crm.service.NotificationService;
 import com.offket.crm.service.SecurityService;
+import com.offket.crm.service.AuditLogService;
+import com.offket.crm.util.AuditLogHelper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -40,6 +42,7 @@ public class DealServiceImpl implements DealService {
     private final NotificationService notificationService;
     private final SecurityService securityService;
     private final AiDealProbabilityService aiDealProbabilityService;
+    private final AuditLogService auditLogService;
 
     public DealServiceImpl(DealRepository dealRepository,
                           DealPipelineStageRepository dealPipelineStageRepository,
@@ -48,7 +51,8 @@ public class DealServiceImpl implements DealService {
                           LeadRepository leadRepository,
                           NotificationService notificationService,
                           SecurityService securityService,
-                          AiDealProbabilityService aiDealProbabilityService) {
+                          AiDealProbabilityService aiDealProbabilityService,
+                          AuditLogService auditLogService) {
         this.dealRepository = dealRepository;
         this.dealPipelineStageRepository = dealPipelineStageRepository;
         this.aiDealProbabilityRepository = aiDealProbabilityRepository;
@@ -57,6 +61,7 @@ public class DealServiceImpl implements DealService {
         this.notificationService = notificationService;
         this.securityService = securityService;
         this.aiDealProbabilityService = aiDealProbabilityService;
+        this.auditLogService = auditLogService;
     }
 
     @Override
@@ -71,10 +76,17 @@ public class DealServiceImpl implements DealService {
         
         try {
             if (securityService.isAdmin(currentUser)) {
-                // Admin can see all deals - @EntityGraph will eagerly load relations
-                deals = dealRepository.findAll(pageable);
+                // Admin can see all deals in their admin context
+                java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
+                if (adminContextUserIds.isEmpty()) {
+                    // SUPER_ADMIN - can see all deals
+                    deals = dealRepository.findAll(pageable);
+                } else {
+                    // Regular ADMIN - see only deals from their admin context
+                    deals = dealRepository.findByAdminContextUserIds(adminContextUserIds, pageable);
+                }
             } else if (securityService.isSales(currentUser)) {
-                // Sales can see their own deals - @EntityGraph will eagerly load relations
+                // Sales can see their own deals
                 if (currentUser.getId() == null) {
                     throw new AccessDeniedException("User ID is missing");
                 }
@@ -154,10 +166,16 @@ public class DealServiceImpl implements DealService {
             }
         }
         
-        // Set owner - admin can assign to any user, others are assigned to themselves
+        // Set owner - admin can assign to any user in their context, others are assigned to themselves
         if (dealRequest.getOwnerId() != null && securityService.isAdmin(currentUser)) {
             User owner = userRepository.findById(dealRequest.getOwnerId())
                     .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + dealRequest.getOwnerId()));
+            
+            // Validate that owner is in admin's context
+            if (!securityService.canAccessAdminContext(owner.getId())) {
+                throw new AccessDeniedException("Cannot assign deal to user outside your admin context");
+            }
+            
             deal.setOwner(owner);
         } else {
             deal.setOwner(currentUser);
@@ -172,6 +190,9 @@ public class DealServiceImpl implements DealService {
 
         Deal saved = dealRepository.save(deal);
         
+        // Log audit trail
+        AuditLogHelper.logCreate("DEAL", saved.getId(), saved, auditLogService, securityService);
+        
         // Calculate AI probability for the new deal
         aiDealProbabilityService.updateDealProbability(saved);
 
@@ -183,7 +204,18 @@ public class DealServiceImpl implements DealService {
                     saved.getTitle()
             );
         }
-
+        
+        // Notify all admins if created by sales (not admin)
+        if (!securityService.isAdmin(currentUser)) {
+            String creatorName = currentUser.getUsername() != null ? currentUser.getUsername() : currentUser.getEmail();
+            notificationService.notifyAdmins(
+                "New Deal Created",
+                creatorName + " created a new deal: " + saved.getTitle(),
+                "DEAL",
+                saved.getId()
+            );
+        }
+        
         return DealResponse.from(saved);
     }
 
@@ -199,6 +231,16 @@ public class DealServiceImpl implements DealService {
         
         User currentUser = securityService.getCurrentUser();
         Long oldOwnerId = existing.getOwner() != null ? existing.getOwner().getId() : null;
+
+        // Store old deal state for audit logging
+        Deal oldDeal = new Deal();
+        oldDeal.setId(existing.getId());
+        oldDeal.setTitle(existing.getTitle());
+        oldDeal.setAmount(existing.getAmount());
+        oldDeal.setStage(existing.getStage());
+        if (existing.getOwner() != null) {
+            oldDeal.setOwner(existing.getOwner());
+        }
 
         existing.setTitle(dealRequest.getTitle());
         existing.setAmount(dealRequest.getAmount());
@@ -223,10 +265,19 @@ public class DealServiceImpl implements DealService {
         if (dealRequest.getOwnerId() != null && securityService.isAdmin(currentUser)) {
             User owner = userRepository.findById(dealRequest.getOwnerId())
                     .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + dealRequest.getOwnerId()));
+            
+            // Validate that owner is in admin's context
+            if (!securityService.canAccessAdminContext(owner.getId())) {
+                throw new AccessDeniedException("Cannot assign deal to user outside your admin context");
+            }
+            
             existing.setOwner(owner);
         }
 
         Deal saved = dealRepository.save(existing);
+        
+        // Log audit trail
+        AuditLogHelper.logUpdate("DEAL", saved.getId(), oldDeal, saved, auditLogService, securityService);
         
         // Recalculate AI probability after update
         aiDealProbabilityService.updateDealProbability(saved);
@@ -255,6 +306,9 @@ public class DealServiceImpl implements DealService {
         securityService.validateDealAccess(id);
         Deal existing = findDealOrThrow(id);
         
+        // Log audit trail before deletion
+        AuditLogHelper.logDelete("DEAL", id, existing, auditLogService, securityService);
+        
         // Delete associated AI probabilities
         aiDealProbabilityRepository.deleteByDeal(existing);
         
@@ -279,15 +333,30 @@ public class DealServiceImpl implements DealService {
             throw new AccessDeniedException("Only sales and admin users can update deal stage");
         }
         
+        // Zoho-level operational flow: Validate stage transition
+        DealStage currentStage = deal.getStage();
+        if (!isValidDealStageTransition(currentStage, stage)) {
+            throw new IllegalStateException(
+                String.format("Invalid deal stage transition from %s to %s", currentStage, stage)
+            );
+        }
+        
         deal.setStage(stage);
         Deal saved = dealRepository.save(deal);
         
         // Recalculate AI probability after stage change
         aiDealProbabilityService.updateDealProbability(saved);
         
-        // Trigger notifications for WON deals
+        // Zoho-level automation: Trigger workflow actions based on stage
         if (DealStage.CLOSED_WON.equals(stage)) {
             notificationService.notifyDealWon(saved.getId(), saved.getTitle());
+            // Could add: Update revenue metrics, create invoice, etc.
+        } else if (DealStage.CLOSED_LOST.equals(stage)) {
+            // Notify deal owner about lost deal
+            if (saved.getOwner() != null && saved.getOwner().getId() != null) {
+                notificationService.notifyDealFollowUp(saved.getOwner().getId(), saved.getId(), saved.getTitle());
+            }
+            // Could add: Update analytics, mark related lead as lost, etc.
         }
         
         return DealResponse.from(saved);
@@ -344,6 +413,16 @@ public class DealServiceImpl implements DealService {
         
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+        
+        // Verify user is in admin's context
+        Long adminContextId = securityService.getAdminContextId(currentUser);
+        if (adminContextId != null) {
+            Long userAdminId = securityService.getAdminContextId(user);
+            if (!adminContextId.equals(userAdminId)) {
+                throw new AccessDeniedException("Cannot assign deal to user outside your admin context");
+            }
+        }
+        
         deal.setOwner(user);
         
         Deal saved = dealRepository.save(deal);
@@ -568,6 +647,60 @@ public class DealServiceImpl implements DealService {
     private Deal findDealOrThrow(Long id) {
         return dealRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Deal not found with id: " + id));
+    }
+    
+    /**
+     * Zoho-level operational flow: Validate deal stage transitions
+     * Ensures proper workflow progression through pipeline stages
+     */
+    private boolean isValidDealStageTransition(DealStage current, DealStage newStage) {
+        // Same stage is always valid
+        if (current == newStage) {
+            return true;
+        }
+        
+        // Once closed (WON/LOST), only admin can change (handled above)
+        if (current == DealStage.CLOSED_WON || current == DealStage.CLOSED_LOST) {
+            return false; // Admin check is done above, this prevents non-admin changes
+        }
+        
+        // Valid forward transitions (can skip stages forward, but not backward)
+        // PROSPECTING -> any stage
+        if (current == DealStage.PROSPECTING) {
+            return true; // Can go to any stage from prospecting
+        }
+        
+        // QUALIFICATION -> NEEDS_ANALYSIS, VALUE_PROPOSITION, PROPOSAL, NEGOTIATION, or CLOSED
+        if (current == DealStage.QUALIFICATION) {
+            return newStage != DealStage.PROSPECTING;
+        }
+        
+        // NEEDS_ANALYSIS -> VALUE_PROPOSITION, PROPOSAL, NEGOTIATION, or CLOSED
+        if (current == DealStage.NEEDS_ANALYSIS) {
+            return newStage != DealStage.PROSPECTING && newStage != DealStage.QUALIFICATION;
+        }
+        
+        // VALUE_PROPOSITION -> PROPOSAL, NEGOTIATION, or CLOSED
+        if (current == DealStage.VALUE_PROPOSITION) {
+            return newStage == DealStage.PROPOSAL || 
+                   newStage == DealStage.NEGOTIATION || 
+                   newStage == DealStage.CLOSED_WON || 
+                   newStage == DealStage.CLOSED_LOST;
+        }
+        
+        // PROPOSAL -> NEGOTIATION or CLOSED
+        if (current == DealStage.PROPOSAL) {
+            return newStage == DealStage.NEGOTIATION || 
+                   newStage == DealStage.CLOSED_WON || 
+                   newStage == DealStage.CLOSED_LOST;
+        }
+        
+        // NEGOTIATION -> CLOSED only
+        if (current == DealStage.NEGOTIATION) {
+            return newStage == DealStage.CLOSED_WON || newStage == DealStage.CLOSED_LOST;
+        }
+        
+        return false;
     }
     
     private DealStage mapPipelineStageToDealStage(DealPipelineStage pipelineStage) {

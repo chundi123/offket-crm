@@ -10,6 +10,32 @@ const Topbar = () => {
   const { user } = useSelector((state) => state.auth);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
 
+  // Helper function to normalize role
+  const normalizeRole = (role) => {
+    if (!role) return null;
+    const roleStr = typeof role === 'string' ? role.toUpperCase() : String(role).toUpperCase();
+    return roleStr.replace(/^ROLE_/, '');
+  };
+
+  // Get user roles and check permissions
+  const userRoles = user?.roles || user?.role || [];
+  let normalizedRoles = [];
+  
+  if (Array.isArray(userRoles)) {
+    normalizedRoles = userRoles.map(role => {
+      if (typeof role === 'string') {
+        return normalizeRole(role);
+      } else if (role && typeof role === 'object') {
+        return normalizeRole(role.name || role.role || role.authority || role);
+      }
+      return normalizeRole(role);
+    }).filter(Boolean);
+  } else if (typeof userRoles === 'string') {
+    normalizedRoles = [normalizeRole(userRoles)].filter(Boolean);
+  }
+  
+  const isAdmin = normalizedRoles.includes('ADMIN') && !normalizedRoles.includes('SUPER_ADMIN');
+
   return (
     <header className="sticky top-0 z-30 bg-white dark:bg-gray-800 border-b border-gray-200 dark:border-gray-700">
       <div className="px-4 sm:px-6 lg:px-8">
@@ -71,13 +97,15 @@ const Topbar = () => {
                       >
                         Your Profile
                       </Link>
-                      <Link
-                        to="/settings"
-                        className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-600"
-                        onClick={() => setIsProfileMenuOpen(false)}
-                      >
-                        Settings
-                      </Link>
+                      {isAdmin && (
+                        <Link
+                          to="/settings"
+                          className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-600"
+                          onClick={() => setIsProfileMenuOpen(false)}
+                        >
+                          Settings
+                        </Link>
+                      )}
                       <button
                         className="block w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-600"
                         onClick={() => {

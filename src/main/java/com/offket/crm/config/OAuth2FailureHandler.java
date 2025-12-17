@@ -27,11 +27,26 @@ public class OAuth2FailureHandler extends SimpleUrlAuthenticationFailureHandler 
                                        HttpServletResponse response,
                                        AuthenticationException exception) throws IOException, ServletException {
         
+        // Log the error for debugging
+        String errorMessage = exception.getMessage() != null ? exception.getMessage() : "OAuth authentication failed";
+        org.slf4j.LoggerFactory.getLogger(OAuth2FailureHandler.class)
+            .error("OAuth2 authentication failed: {}", errorMessage, exception);
+        
+        // Check if it's a token exchange error (401) - likely wrong client secret
+        if (errorMessage.contains("invalid_token_response") || errorMessage.contains("401")) {
+            errorMessage = "OAuth configuration error: Please verify your Google Client ID and Client Secret are correct. The Client Secret might be wrong.";
+            org.slf4j.LoggerFactory.getLogger(OAuth2FailureHandler.class)
+                .error("OAuth token exchange failed - likely incorrect Client Secret. Check GOOGLE_CLIENT_SECRET environment variable.");
+        }
+        
+        // Redirect to login page with error message
         String errorUrl = java.net.URI.create(frontendUrl + "/login")
                 .resolve("?error=oauth_error&message=" + 
-                    URLEncoder.encode(exception.getMessage() != null ? exception.getMessage() : "OAuth authentication failed", 
-                    StandardCharsets.UTF_8))
+                    URLEncoder.encode(errorMessage, StandardCharsets.UTF_8))
                 .toString();
+        
+        org.slf4j.LoggerFactory.getLogger(OAuth2FailureHandler.class)
+            .info("Redirecting to login page with error: {}", errorUrl);
         
         getRedirectStrategy().sendRedirect(request, response, errorUrl);
     }

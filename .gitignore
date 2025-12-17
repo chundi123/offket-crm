@@ -36,3 +36,22 @@ build/
 .env
 .env.local
 .env.*.local
+set-oauth-now.ps1
+
+### Logs ###
+*.log
+logs/
+
+### Test Reports ###
+TESTING_*.md
+MANUAL_TESTING_*.md
+*_TEST_REPORT.md
+*_TESTING_*.md
+
+### Temporary Documentation ###
+FIX-*.md
+URGENT_*.md
+DO_THIS_*.md
+QUICK-*.md
+*.ps1
+fix_*.sql

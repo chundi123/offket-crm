@@ -78,7 +78,10 @@ const LoginPage = () => {
       const roles = result.roles || [];
       const userRole = Array.isArray(roles) && roles.length > 0 ? roles[0] : null;
       
-      if (userRole === 'ADMIN' || userRole === 'SUPER_ADMIN') {
+      // SUPER_ADMIN goes to Super Admin dashboard only
+      if (userRole === 'SUPER_ADMIN') {
+        navigate('/dashboard/super-admin');
+      } else if (userRole === 'ADMIN') {
         navigate('/admin/dashboard');
       } else if (userRole === 'SALE' || userRole === 'SALES') {
         navigate('/dashboard/sales');

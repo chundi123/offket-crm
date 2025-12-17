@@ -13,11 +13,13 @@ import com.offket.crm.repository.NotificationRepository;
 import com.offket.crm.repository.UserRepository;
 import com.offket.crm.service.KafkaNotificationService;
 import com.offket.crm.service.NotificationService;
+import com.offket.crm.service.SecurityService;
 import com.offket.crm.service.WebSocketNotificationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityNotFoundException;
 import java.util.List;
@@ -31,19 +33,97 @@ public class NotificationServiceImpl implements NotificationService {
     private final UserRepository userRepository;
     private final Optional<KafkaNotificationService> kafkaNotificationService;
     private final WebSocketNotificationService webSocketNotificationService;
+    private final SecurityService securityService;
 
     public NotificationServiceImpl(NotificationRepository notificationRepository,
                                    UserRepository userRepository,
                                    @Autowired(required = false) KafkaNotificationService kafkaNotificationService,
-                                   WebSocketNotificationService webSocketNotificationService) {
+                                   WebSocketNotificationService webSocketNotificationService,
+                                   SecurityService securityService) {
         this.notificationRepository = notificationRepository;
         this.userRepository = userRepository;
         this.kafkaNotificationService = Optional.ofNullable(kafkaNotificationService);
         this.webSocketNotificationService = webSocketNotificationService;
+        this.securityService = securityService;
+    }
+    
+    /**
+     * Helper method to create and save a database notification
+     */
+    @Transactional
+    private Notification createDatabaseNotification(Long userId, String title, String message, 
+                                                     NotificationType type, String referenceType, Long referenceId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new EntityNotFoundException("User not found: " + userId));
+        
+        Notification notification = new Notification();
+        notification.setUser(user);
+        notification.setTitle(title);
+        notification.setMessage(message);
+        notification.setType(type != null ? type : NotificationType.INFO);
+        notification.setStatus(NotificationStatus.UNREAD);
+        notification.setReferenceType(referenceType);
+        notification.setReferenceId(referenceId);
+        
+        Notification saved = notificationRepository.save(notification);
+        
+        // Send WebSocket notification
+        try {
+            webSocketNotificationService.sendNotificationToUser(userId, saved);
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(NotificationServiceImpl.class)
+                .warn("Failed to send WebSocket notification: {}", e.getMessage());
+        }
+        
+        return saved;
+    }
+    
+    /**
+     * Notify all admin users about an event (scoped to current admin context)
+     */
+    @Transactional
+    private void notifyAllAdmins(String title, String message, NotificationType type, 
+                                  String referenceType, Long referenceId) {
+        User currentUser = securityService.getCurrentUser();
+        Long adminContextId = securityService.getAdminContextId(currentUser);
+        
+        List<User> adminsToNotify;
+        if (adminContextId == null) {
+            // SUPER_ADMIN - notify all admins
+            adminsToNotify = userRepository.findAllAdmins();
+        } else {
+            // Regular ADMIN - only notify the admin in their context (themselves)
+            User admin = userRepository.findById(adminContextId)
+                    .orElse(null);
+            if (admin != null && admin.isActive()) {
+                adminsToNotify = java.util.Collections.singletonList(admin);
+            } else {
+                adminsToNotify = java.util.Collections.emptyList();
+            }
+        }
+        
+        for (User admin : adminsToNotify) {
+            if (admin.isActive() && admin.getId() != null) {
+                createDatabaseNotification(admin.getId(), title, message, type, referenceType, referenceId);
+            }
+        }
+    }
+    
+    @Override
+    @Transactional
+    public void notifyAdmins(String title, String message, String referenceType, Long referenceId) {
+        notifyAllAdmins(title, message, NotificationType.INFO, referenceType, referenceId);
     }
 
     @Override
+    @Transactional
     public void notifyLeadAssigned(Long userId, Long leadId, String leadName) {
+        // Create database notification for assigned user
+        createDatabaseNotification(userId, "New Lead Assigned", 
+            "You have been assigned a new lead: " + leadName, 
+            NotificationType.INFO, "LEAD", leadId);
+        
+        // Send Kafka event if available
         NotificationEvent event = new NotificationEvent();
         event.setUserId(userId);
         event.setTitle("New Lead Assigned");
@@ -51,12 +131,18 @@ public class NotificationServiceImpl implements NotificationService {
         event.setType("INFO");
         event.setReferenceId(leadId);
         event.setReferenceType("LEAD");
-        
         kafkaNotificationService.ifPresent(service -> service.sendNotification(event));
     }
 
     @Override
+    @Transactional
     public void notifyTaskAssigned(Long userId, Long taskId, String taskTitle) {
+        // Create database notification for assigned user
+        createDatabaseNotification(userId, "New Task Assigned", 
+            "You have been assigned a new task: " + taskTitle, 
+            NotificationType.INFO, "TASK", taskId);
+        
+        // Send Kafka event if available
         NotificationEvent event = new NotificationEvent();
         event.setUserId(userId);
         event.setTitle("New Task Assigned");
@@ -64,12 +150,18 @@ public class NotificationServiceImpl implements NotificationService {
         event.setType("INFO");
         event.setReferenceId(taskId);
         event.setReferenceType("TASK");
-        
         kafkaNotificationService.ifPresent(service -> service.sendNotification(event));
     }
     
     @Override
+    @Transactional
     public void notifyTaskReminder(Long userId, Long taskId, String taskTitle) {
+        // Create database notification
+        createDatabaseNotification(userId, "Task Reminder", 
+            "Reminder: Task '" + taskTitle + "' is due soon.", 
+            NotificationType.WARNING, "TASK", taskId);
+        
+        // Send Kafka event if available
         NotificationEvent event = new NotificationEvent();
         event.setUserId(userId);
         event.setTitle("Task Reminder");
@@ -77,12 +169,18 @@ public class NotificationServiceImpl implements NotificationService {
         event.setType("WARNING");
         event.setReferenceId(taskId);
         event.setReferenceType("TASK");
-        
         kafkaNotificationService.ifPresent(service -> service.sendNotification(event));
     }
 
     @Override
+    @Transactional
     public void notifyTicketAssigned(Long userId, Long ticketId, String ticketSubject) {
+        // Create database notification for assigned user
+        createDatabaseNotification(userId, "New Ticket Assigned", 
+            "You have been assigned a new ticket: " + ticketSubject, 
+            NotificationType.INFO, "TICKET", ticketId);
+        
+        // Send Kafka event if available
         NotificationEvent event = new NotificationEvent();
         event.setUserId(userId);
         event.setTitle("New Ticket Assigned");
@@ -90,12 +188,18 @@ public class NotificationServiceImpl implements NotificationService {
         event.setType("INFO");
         event.setReferenceId(ticketId);
         event.setReferenceType("TICKET");
-        
         kafkaNotificationService.ifPresent(service -> service.sendNotification(event));
     }
     
     @Override
+    @Transactional
     public void notifyTicketEscalated(Long userId, Long ticketId, String ticketSubject) {
+        // Create database notification
+        createDatabaseNotification(userId, "Ticket Escalated", 
+            "Ticket '" + ticketSubject + "' has been escalated.", 
+            NotificationType.WARNING, "TICKET", ticketId);
+        
+        // Send Kafka event if available
         NotificationEvent event = new NotificationEvent();
         event.setUserId(userId);
         event.setTitle("Ticket Escalated");
@@ -103,7 +207,6 @@ public class NotificationServiceImpl implements NotificationService {
         event.setType("WARNING");
         event.setReferenceId(ticketId);
         event.setReferenceType("TICKET");
-        
         kafkaNotificationService.ifPresent(service -> service.sendNotification(event));
     }
     
@@ -160,7 +263,14 @@ public class NotificationServiceImpl implements NotificationService {
     }
     
     @Override
+    @Transactional
     public void notifyLeadConverted(Long userId, Long leadId, String leadName) {
+        // Create database notification for user
+        createDatabaseNotification(userId, "Lead Converted", 
+            "Lead '" + leadName + "' has been converted to a deal.", 
+            NotificationType.SUCCESS, "LEAD", leadId);
+        
+        // Send Kafka event if available
         NotificationEvent event = new NotificationEvent();
         event.setUserId(userId);
         event.setTitle("Lead Converted");
@@ -168,12 +278,18 @@ public class NotificationServiceImpl implements NotificationService {
         event.setType("SUCCESS");
         event.setReferenceId(leadId);
         event.setReferenceType("LEAD");
-        
         kafkaNotificationService.ifPresent(service -> service.sendNotification(event));
     }
     
     @Override
+    @Transactional
     public void notifyDealWon(Long dealId, String dealTitle) {
+        // Notify all admins about won deal
+        notifyAllAdmins("Deal Won!", 
+            "Congratulations! Deal '" + dealTitle + "' has been won.", 
+            NotificationType.SUCCESS, "DEAL", dealId);
+        
+        // Send Kafka event if available
         NotificationEvent event = new NotificationEvent();
         event.setUserId(null); // Broadcast to sales team
         event.setTitle("Deal Won!");
@@ -181,12 +297,18 @@ public class NotificationServiceImpl implements NotificationService {
         event.setType("SUCCESS");
         event.setReferenceId(dealId);
         event.setReferenceType("DEAL");
-        
         kafkaNotificationService.ifPresent(service -> service.sendNotification(event));
     }
     
     @Override
+    @Transactional
     public void notifyDealAssigned(Long userId, Long dealId, String dealTitle) {
+        // Create database notification for assigned user
+        createDatabaseNotification(userId, "New Deal Assigned", 
+            "You have been assigned a new deal: " + dealTitle, 
+            NotificationType.INFO, "DEAL", dealId);
+        
+        // Send Kafka event if available
         NotificationEvent event = new NotificationEvent();
         event.setUserId(userId);
         event.setTitle("New Deal Assigned");
@@ -194,7 +316,6 @@ public class NotificationServiceImpl implements NotificationService {
         event.setType("INFO");
         event.setReferenceId(dealId);
         event.setReferenceType("DEAL");
-        
         kafkaNotificationService.ifPresent(service -> service.sendNotification(event));
     }
     
@@ -299,36 +420,57 @@ public class NotificationServiceImpl implements NotificationService {
     }
     
     @Override
+    @Transactional(readOnly = true)
     public PageResponse<NotificationResponse> getMyNotifications(Pageable pageable) {
-        // This would need to get the current user ID from security context
-        // For now, returning empty response
+        User currentUser = securityService.getCurrentUser();
+        if (currentUser == null || currentUser.getId() == null) {
+            return new PageResponse<NotificationResponse>(List.of(), 0, 10, 0, 0);
+        }
+        
+        Page<Notification> notifications = notificationRepository.findByUserId(currentUser.getId(), pageable);
         return new PageResponse<NotificationResponse>(
-                List.of(),
-                0,
-                10,
-                0,
-                0
+                notifications.getContent().stream()
+                    .map(this::mapToResponse)
+                    .collect(Collectors.toList()),
+                notifications.getNumber(),
+                notifications.getSize(),
+                notifications.getTotalElements(),
+                notifications.getTotalPages()
         );
     }
     
     @Override
+    @Transactional(readOnly = true)
     public PageResponse<NotificationResponse> getMyUnreadNotifications(Pageable pageable) {
-        // This would need to get the current user ID from security context
-        // For now, returning empty response
+        User currentUser = securityService.getCurrentUser();
+        if (currentUser == null || currentUser.getId() == null) {
+            return new PageResponse<NotificationResponse>(List.of(), 0, 10, 0, 0);
+        }
+        
+        Page<Notification> notifications = notificationRepository.findByUserIdAndStatus(
+            currentUser.getId(), NotificationStatus.UNREAD, pageable);
         return new PageResponse<NotificationResponse>(
-                List.of(),
-                0,
-                10,
-                0,
-                0
+                notifications.getContent().stream()
+                    .map(this::mapToResponse)
+                    .collect(Collectors.toList()),
+                notifications.getNumber(),
+                notifications.getSize(),
+                notifications.getTotalElements(),
+                notifications.getTotalPages()
         );
     }
     
     @Override
+    @Transactional(readOnly = true)
     public Long getMyUnreadCount() {
-        // This would need to get the current user ID from security context
-        // For now, returning 0
-        return 0L;
+        User currentUser = securityService.getCurrentUser();
+        if (currentUser == null || currentUser.getId() == null) {
+            return 0L;
+        }
+        
+        List<Notification> unread = notificationRepository.findByUserIdAndStatus(
+            currentUser.getId(), NotificationStatus.UNREAD);
+        return (long) unread.size();
     }
     
     @Override
@@ -342,9 +484,21 @@ public class NotificationServiceImpl implements NotificationService {
     }
     
     @Override
+    @Transactional
     public void markAllAsRead() {
-        // This would need to get the current user ID from security context
-        // For now, doing nothing
+        User currentUser = securityService.getCurrentUser();
+        if (currentUser == null || currentUser.getId() == null) {
+            return;
+        }
+        
+        List<Notification> unread = notificationRepository.findByUserIdAndStatus(
+            currentUser.getId(), NotificationStatus.UNREAD);
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        for (Notification notification : unread) {
+            notification.setStatus(NotificationStatus.READ);
+            notification.setReadAt(now);
+        }
+        notificationRepository.saveAll(unread);
     }
     
     @Override
@@ -354,7 +508,24 @@ public class NotificationServiceImpl implements NotificationService {
     
     @Override
     public PageResponse<NotificationResponse> listNotifications(Pageable pageable) {
-        Page<Notification> notifications = notificationRepository.findAll(pageable);
+        // Only admin can list all notifications - filter by admin context
+        User currentUser = securityService.getCurrentUser();
+        Page<Notification> notifications;
+        
+        if (securityService.isAdmin(currentUser)) {
+            java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
+            if (adminContextUserIds.isEmpty()) {
+                // SUPER_ADMIN - can see all notifications
+                notifications = notificationRepository.findAll(pageable);
+            } else {
+                // Regular ADMIN - see only notifications from their admin context
+                notifications = notificationRepository.findByAdminContextUserIds(adminContextUserIds, pageable);
+            }
+        } else {
+            // Non-admin users can only see their own notifications
+            notifications = notificationRepository.findByUserId(currentUser.getId(), pageable);
+        }
+        
         return new PageResponse<NotificationResponse>(
                 notifications.getContent().stream().map(this::mapToResponse).collect(Collectors.toList()),
                 notifications.getNumber(),

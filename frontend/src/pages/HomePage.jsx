@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import Modal from '../components/ui/Modal';
 import AuthModal from '../components/auth/AuthModal';
 import { 
@@ -31,6 +31,19 @@ const HomePage = () => {
   const [authMode, setAuthMode] = useState('register'); // 'login' or 'register'
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
+  
+  // Check for OAuth errors in URL params and redirect to login
+  React.useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const error = urlParams.get('error');
+    const message = urlParams.get('message');
+    
+    if (error === 'oauth_error' && message) {
+      // Redirect to login page with error message
+      navigate(`/login?error=oauth_error&message=${encodeURIComponent(message)}`, { replace: true });
+    }
+  }, [navigate]);
 
   const handleGetStarted = () => {
     setAuthMode('register');

@@ -16,6 +16,15 @@ const OAuth2CallbackPage = () => {
   useEffect(() => {
     const handleOAuthCallback = async () => {
       try {
+        // Debug logging
+        console.log('OAuth2CallbackPage - URL params:', {
+          token: searchParams.get('token') ? 'present' : 'missing',
+          userId: searchParams.get('userId'),
+          email: searchParams.get('email'),
+          roles: searchParams.get('roles'),
+          error: searchParams.get('error'),
+        });
+
         const token = searchParams.get('token');
         const refreshToken = searchParams.get('refreshToken');
         const userId = searchParams.get('userId');
@@ -30,6 +39,7 @@ const OAuth2CallbackPage = () => {
         const roles = rolesParam ? rolesParam.split(',') : [];
 
         if (errorParam) {
+          console.error('OAuth error:', errorMessage);
           setError(errorMessage || 'OAuth authentication failed');
           setLoading(false);
           setTimeout(() => {
@@ -38,8 +48,20 @@ const OAuth2CallbackPage = () => {
           return;
         }
 
+        // If no token, check if we should redirect to registration
+        // This shouldn't happen if backend is working correctly, but handle it
         if (!token) {
-          setError('No authentication token received');
+          console.warn('No token received in callback - checking if registration needed');
+          // If we have userId and email, redirect to registration
+          if (userId && email) {
+            const providerId = searchParams.get('providerId');
+            const emailNotRegistered = searchParams.get('emailNotRegistered') === 'true';
+            console.log('Redirecting to registration page');
+            navigate(`/auth/oauth2/complete-registration?userId=${userId}&email=${encodeURIComponent(email)}&provider=${provider || 'google'}&providerId=${providerId || ''}&emailNotRegistered=${emailNotRegistered}`);
+            return;
+          }
+          
+          setError('No authentication token received. Please try logging in again.');
           setLoading(false);
           setTimeout(() => {
             navigate('/login');
@@ -48,10 +70,7 @@ const OAuth2CallbackPage = () => {
         }
 
         // Store tokens
-        tokenService.setToken(token);
-        if (refreshToken) {
-          tokenService.setRefreshToken(refreshToken);
-        }
+        tokenService.storeTokens(token, refreshToken || null);
 
         // Update Redux store
         dispatch(setUser({
@@ -66,18 +85,30 @@ const OAuth2CallbackPage = () => {
           refreshToken: refreshToken,
         }));
 
+        console.log('OAuth callback successful - User roles:', roles, 'Redirecting...');
         setLoading(false);
         
         // Redirect based on user role
         const userRole = roles.length > 0 ? roles[0] : 'SALE';
-        if (userRole === 'ADMIN' || userRole === 'SUPER_ADMIN') {
-          navigate('/admin/dashboard');
+        console.log('Redirecting user with role:', userRole);
+        
+        if (userRole === 'SUPER_ADMIN') {
+          // SUPER_ADMIN goes to Super Admin Dashboard
+          console.log('Redirecting SUPER_ADMIN to /dashboard/super-admin');
+          navigate('/dashboard/super-admin', { replace: true });
+        } else if (userRole === 'ADMIN') {
+          // Regular ADMIN goes to Admin Dashboard
+          console.log('Redirecting ADMIN to /admin/dashboard');
+          navigate('/admin/dashboard', { replace: true });
         } else if (userRole === 'SALE' || userRole === 'SALES') {
-          navigate('/dashboard/sales');
+          console.log('Redirecting SALES to /dashboard/sales');
+          navigate('/dashboard/sales', { replace: true });
         } else if (userRole === 'SUPPORT') {
-          navigate('/dashboard/support');
+          console.log('Redirecting SUPPORT to /dashboard/support');
+          navigate('/dashboard/support', { replace: true });
         } else {
-          navigate('/dashboard');
+          console.log('Redirecting to default /dashboard');
+          navigate('/dashboard', { replace: true });
         }
       } catch (err) {
         console.error('OAuth callback error:', err);

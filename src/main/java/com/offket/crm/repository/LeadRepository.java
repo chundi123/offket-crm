@@ -39,6 +39,19 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
     @Query("SELECT l FROM Lead l WHERE l.leadCreator.id = :creatorId OR l.assignedTo.id = :assigneeId")
     List<Lead> findByLeadCreatorIdOrAssignedToId(@Param("creatorId") Long creatorId, @Param("assigneeId") Long assigneeId);
     
+    // Admin context filtering methods
+    @Query("SELECT l FROM Lead l WHERE l.leadCreator.id IN :userIds OR l.assignedTo.id IN :userIds")
+    Page<Lead> findByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds, Pageable pageable);
+    
+    @Query("SELECT l FROM Lead l WHERE (l.leadCreator.id IN :userIds OR l.assignedTo.id IN :userIds)")
+    List<Lead> findAllByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds);
+    
+    @Query("SELECT COUNT(l) FROM Lead l WHERE l.leadCreator.id IN :userIds OR l.assignedTo.id IN :userIds")
+    long countByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds);
+    
+    @Query("SELECT l FROM Lead l WHERE (l.leadCreator.id IN :userIds OR l.assignedTo.id IN :userIds) AND l.status = :status")
+    Page<Lead> findByAdminContextUserIdsAndStatus(@Param("userIds") java.util.List<Long> userIds, @Param("status") LeadStatus status, Pageable pageable);
+    
     List<Lead> findByUpdatedAtAfter(LocalDateTime dateTime);
     
     // New methods for automation

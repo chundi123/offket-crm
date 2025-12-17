@@ -6,6 +6,8 @@ import com.offket.crm.dto.user.UserDto;
 import com.offket.crm.dto.user.UserSummaryDto;
 import org.springframework.data.domain.Pageable;
 
+import java.util.List;
+
 public interface UserService {
     UserDto registerUser(UserDto userDto);
     UserDto getUserById(Long id);
@@ -17,4 +19,9 @@ public interface UserService {
     void deleteUser(Long id);
     UserDto activateUser(Long id);
     UserDto deactivateUser(Long id);
+    UserDto pauseAdmin(Long id);
+    UserDto unpauseAdmin(Long id);
+    List<UserSummaryDto> getUsersByRole(String role);
+    List<UserSummaryDto> getUsersByAdminId(Long adminId);
+    int cleanupAllUsersExceptSuperAdmin();
 }

@@ -66,7 +66,6 @@ const ForgotPasswordPage = () => {
   });
 
   const email = watch('email');
-  const newPassword = watchPassword('newPassword');
 
   // Countdown timer for resend
   useEffect(() => {
@@ -105,10 +104,7 @@ const ForgotPasswordPage = () => {
     setVerificationError(null);
     
     try {
-      const verifyResponse = await authApi.verifyPasswordResetCode({ 
-        email: emailSent, 
-        code 
-      });
+      const verifyResponse = await authApi.verifyPasswordResetCode(emailSent, code);
       
       if (verifyResponse.data.verified) {
         // Code verified, proceed to password reset
@@ -156,11 +152,15 @@ const ForgotPasswordPage = () => {
     setError(null);
     
     try {
-      await authApi.resetPassword({
-        email: verifiedEmail,
-        code: resetCode,
-        newPassword: data.newPassword
-      });
+      // Ensure we're sending strings, not objects
+      const email = typeof verifiedEmail === 'string' ? verifiedEmail : String(verifiedEmail);
+      const code = typeof resetCode === 'string' ? resetCode : String(resetCode);
+      const password = typeof data.newPassword === 'string' ? data.newPassword : String(data.newPassword);
+      
+      // Debug logging
+      console.log('Reset password request:', { email, code, password: '***' });
+      
+      await authApi.resetPassword(email, code, password);
       
       // Success - redirect to login
       navigate(ROUTES.AUTH.LOGIN, {
@@ -229,47 +229,16 @@ const ForgotPasswordPage = () => {
               )}
 
               {/* New Password */}
-              <div>
-                <FormInput
-                  label="New Password"
-                  name="newPassword"
-                  type="password"
-                  register={registerPassword}
-                  error={passwordErrors.newPassword}
-                  placeholder="Enter new password"
-                  autoComplete="new-password"
-                  required
-                />
-                {newPassword && (
-                  <div className="mt-2">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs text-gray-600 dark:text-gray-400">
-                        Password strength
-                      </span>
-                    </div>
-                    <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
-                      <div
-                        className={`h-1.5 rounded-full transition-all duration-300 ${
-                          newPassword.length >= 8 && /[a-z]/.test(newPassword) && /[A-Z]/.test(newPassword) && /\d/.test(newPassword)
-                            ? 'bg-green-500'
-                            : newPassword.length >= 6
-                            ? 'bg-yellow-500'
-                            : 'bg-red-500'
-                        }`}
-                        style={{ 
-                          width: `${Math.min(
-                            (newPassword.length >= 8 ? 25 : 0) +
-                            (/[a-z]/.test(newPassword) ? 25 : 0) +
-                            (/[A-Z]/.test(newPassword) ? 25 : 0) +
-                            (/\d/.test(newPassword) ? 25 : 0),
-                            100
-                          )}%` 
-                        }}
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
+              <FormInput
+                label="New Password"
+                name="newPassword"
+                type="password"
+                register={registerPassword}
+                error={passwordErrors.newPassword}
+                placeholder="Enter new password"
+                autoComplete="new-password"
+                required
+              />
 
               {/* Confirm Password */}
               <FormInput

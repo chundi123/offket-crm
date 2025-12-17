@@ -45,4 +45,20 @@ public class AdminDashboardDto {
     // Pending approvals
     private Long pendingTemplateApprovals;
     private Long pendingUserApprovals;
+    
+    // Registered users under this admin
+    private Long registeredSalesUsers;
+    private Long registeredSupportUsers;
+    private Long totalRegisteredUsers;
+    private java.util.List<RegisteredUserInfo> registeredUsers;
+    
+    @Data
+    public static class RegisteredUserInfo {
+        private Long id;
+        private String username;
+        private String email;
+        private String role;
+        private Boolean active;
+        private java.time.LocalDateTime createdAt;
+    }
 }

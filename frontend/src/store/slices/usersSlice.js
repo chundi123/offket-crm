@@ -105,6 +105,34 @@ export const updateUserStatus = createAsyncThunk(
   }
 );
 
+export const pauseAdmin = createAsyncThunk(
+  'users/pauseAdmin',
+  async (id, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstance.put(`/users/${id}/pause`);
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(
+        error.response?.data || { message: 'Failed to pause admin' }
+      );
+    }
+  }
+);
+
+export const unpauseAdmin = createAsyncThunk(
+  'users/unpauseAdmin',
+  async (id, { rejectWithValue }) => {
+    try {
+      const response = await axiosInstance.put(`/users/${id}/unpause`);
+      return response.data;
+    } catch (error) {
+      return rejectWithValue(
+        error.response?.data || { message: 'Failed to unpause admin' }
+      );
+    }
+  }
+);
+
 const usersSlice = createSlice({
   name: 'users',
   initialState,
@@ -213,6 +241,48 @@ const usersSlice = createSlice({
         if (state.user && state.user.id === action.payload.id) {
           state.user = action.payload;
         }
+      })
+      // Pause admin
+      .addCase(pauseAdmin.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(pauseAdmin.fulfilled, (state, action) => {
+        state.loading = false;
+        if (action.payload.user) {
+          const index = state.users.findIndex((user) => user.id === action.payload.user.id);
+          if (index !== -1) {
+            state.users[index] = action.payload.user;
+          }
+          if (state.user && state.user.id === action.payload.user.id) {
+            state.user = action.payload.user;
+          }
+        }
+      })
+      .addCase(pauseAdmin.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
+      })
+      // Unpause admin
+      .addCase(unpauseAdmin.pending, (state) => {
+        state.loading = true;
+        state.error = null;
+      })
+      .addCase(unpauseAdmin.fulfilled, (state, action) => {
+        state.loading = false;
+        if (action.payload.user) {
+          const index = state.users.findIndex((user) => user.id === action.payload.user.id);
+          if (index !== -1) {
+            state.users[index] = action.payload.user;
+          }
+          if (state.user && state.user.id === action.payload.user.id) {
+            state.user = action.payload.user;
+          }
+        }
+      })
+      .addCase(unpauseAdmin.rejected, (state, action) => {
+        state.loading = false;
+        state.error = action.payload;
       });
   },
 });

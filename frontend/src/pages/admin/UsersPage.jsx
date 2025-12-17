@@ -80,12 +80,24 @@ const UsersPage = () => {
       const response = await userApi.search(params)
       const data = response.data
       
-      // Filter by role if needed
+      // Filter by role if needed (backend already filters out admins)
       let filteredUsers = data.content || []
       if (filterRole !== 'ALL') {
         filteredUsers = filteredUsers.filter(user => {
-          const userRoles = user.roles || []
-          return userRoles.some(role => role === filterRole || role === `ROLE_${filterRole}`)
+          // Handle roles - can be array, Set, or single value
+          let userRole = user.role
+          if (!userRole && user.roles) {
+            if (Array.isArray(user.roles) && user.roles.length > 0) {
+              userRole = user.roles[0]
+            } else if (user.roles instanceof Set && user.roles.size > 0) {
+              userRole = Array.from(user.roles)[0]
+            } else if (typeof user.roles === 'string') {
+              userRole = user.roles
+            }
+          }
+          // Remove ROLE_ prefix and compare
+          const normalizedRole = userRole ? userRole.replace(/^ROLE_/, '').toUpperCase() : ''
+          return normalizedRole === filterRole.toUpperCase()
         })
       }
       
@@ -105,7 +117,7 @@ const UsersPage = () => {
       // Format roles array
       const userData = {
         ...data,
-        roles: Array.isArray(data.roles) ? data.roles : [data.roles || ROLES.USER]
+        roles: Array.isArray(data.roles) ? data.roles : [data.roles || ROLES.SALES]
       }
       await userApi.create(userData)
       setShowAddModal(false)
@@ -123,7 +135,20 @@ const UsersPage = () => {
     setValue('username', user.username || '')
     setValue('email', user.email || '')
     setValue('active', user.active !== false)
-    setValue('roles', (user.roles && user.roles.length > 0) ? user.roles[0] : ROLES.USER)
+    // Handle roles - can be array, Set, or single value
+    let roleValue = ROLES.SALES
+    if (user.roles) {
+      if (Array.isArray(user.roles) && user.roles.length > 0) {
+        roleValue = user.roles[0]
+      } else if (user.roles instanceof Set && user.roles.size > 0) {
+        roleValue = Array.from(user.roles)[0]
+      } else if (typeof user.roles === 'string') {
+        roleValue = user.roles
+      } else if (user.role) {
+        roleValue = user.role
+      }
+    }
+    setValue('roles', roleValue)
     setShowEditModal(true)
   }
 
@@ -131,7 +156,7 @@ const UsersPage = () => {
     try {
       const userData = {
         ...data,
-        roles: Array.isArray(data.roles) ? data.roles : [data.roles || ROLES.USER]
+        roles: Array.isArray(data.roles) ? data.roles : [data.roles || ROLES.SALES]
       }
       // Remove password if not provided
       if (!data.password || data.password.trim() === '') {
@@ -179,7 +204,7 @@ const UsersPage = () => {
     }
   }
 
-  const roles = ['ALL', 'ADMIN', 'SALES', 'SUPPORT']
+  const roles = ['ALL', 'SALES', 'SUPPORT'] // Removed ADMIN - admins are not shown in user management
 
   return (
     <Layout>
@@ -235,11 +260,12 @@ const UsersPage = () => {
           <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Admins</p>
+                <p className="text-sm font-medium text-gray-600 dark:text-gray-400">Sales Users</p>
                 <p className="text-2xl font-bold text-gray-900 dark:text-white mt-1">
                   {users.filter(u => {
-                    const roles = u.roles || []
-                    return roles.some(r => r === 'ADMIN' || r === 'ROLE_ADMIN')
+                    const role = u.role || (Array.isArray(u.roles) ? u.roles[0] : (u.roles instanceof Set ? Array.from(u.roles)[0] : u.roles))
+                    const normalizedRole = role ? role.replace(/^ROLE_/, '').toUpperCase() : ''
+                    return normalizedRole === 'SALES' || normalizedRole === 'SALE'
                   }).length}
                 </p>
               </div>
@@ -349,9 +375,28 @@ const UsersPage = () => {
                             </div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleBadgeColor((user.roles || [])[0] || 'USER')}`}>
-                              {(user.roles || [])[0] || 'USER'}
-                            </span>
+                            {(() => {
+                              // Handle roles - can be array, Set, or single value
+                              let roleDisplay = 'USER'
+                              if (user.role) {
+                                roleDisplay = user.role
+                              } else if (user.roles) {
+                                if (Array.isArray(user.roles) && user.roles.length > 0) {
+                                  roleDisplay = user.roles[0]
+                                } else if (user.roles instanceof Set && user.roles.size > 0) {
+                                  roleDisplay = Array.from(user.roles)[0]
+                                } else if (typeof user.roles === 'string') {
+                                  roleDisplay = user.roles
+                                }
+                              }
+                              // Remove ROLE_ prefix if present
+                              roleDisplay = roleDisplay.replace(/^ROLE_/, '').toUpperCase()
+                              return (
+                                <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${getRoleBadgeColor(roleDisplay)}`}>
+                                  {roleDisplay}
+                                </span>
+                              )
+                            })()}
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className={`px-3 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
@@ -477,10 +522,8 @@ const UsersPage = () => {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
               >
                 <option value="">Select a role</option>
-                <option value={ROLES.ADMIN}>Admin</option>
                 <option value={ROLES.SALES}>Sales</option>
                 <option value={ROLES.SUPPORT}>Support</option>
-                <option value={ROLES.USER}>User</option>
               </select>
               {errors.roles && (
                 <p className="mt-1 text-sm text-red-600 dark:text-red-400">{errors.roles.message}</p>
@@ -562,10 +605,8 @@ const UsersPage = () => {
                 className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:bg-gray-700 dark:text-white"
               >
                 <option value="">Select a role</option>
-                <option value={ROLES.ADMIN}>Admin</option>
                 <option value={ROLES.SALES}>Sales</option>
                 <option value={ROLES.SUPPORT}>Support</option>
-                <option value={ROLES.USER}>User</option>
               </select>
               {errors.roles && (
                 <p className="mt-1 text-sm text-red-600 dark:text-red-400">{errors.roles.message}</p>

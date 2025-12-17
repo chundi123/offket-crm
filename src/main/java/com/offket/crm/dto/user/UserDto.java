@@ -21,6 +21,7 @@ public class UserDto {
     
     private Set<String> roles;
     private Boolean active;
+    private Boolean paused;
     private Long organizationId;
     private Long teamId;
     
@@ -29,12 +30,17 @@ public class UserDto {
         return active != null ? active : false;
     }
     
+    public boolean isPaused() {
+        return paused != null ? paused : false;
+    }
+    
     public static UserDto from(com.offket.crm.model.User user) {
         UserDto dto = new UserDto();
         dto.id = user.getId();
         dto.username = user.getUsername();
         dto.email = user.getEmail();
         dto.active = user.isActive();
+        dto.paused = user.getPaused() != null ? user.getPaused() : false;
         dto.organizationId = user.getOrganizationId();
         dto.teamId = user.getTeamId();
         if (user.getRoles() != null) {

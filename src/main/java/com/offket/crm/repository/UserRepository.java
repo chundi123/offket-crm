@@ -15,6 +15,10 @@ import java.util.Optional;
 public interface UserRepository extends JpaRepository<User, Long> {
     @EntityGraph(attributePaths = {"roles"})
     Optional<User> findByEmail(String email);
+    
+    @EntityGraph(attributePaths = {"roles"})
+    Optional<User> findByUsername(String username);
+    
     boolean existsByEmail(String email);
     boolean existsByUsername(String username);
     
@@ -44,4 +48,20 @@ public interface UserRepository extends JpaRepository<User, Long> {
     // New method for automation
     @Query("SELECT u FROM User u JOIN u.roles r WHERE r.name = :roleName")
     List<User> findUsersByRoleName(@Param("roleName") String roleName);
+    
+    // Registration code lookup
+    @EntityGraph(attributePaths = {"roles"})
+    Optional<User> findByRegistrationCode(String registrationCode);
+    
+    // Find users by parent admin
+    @Query("SELECT u FROM User u WHERE u.parentAdminId = :adminId")
+    List<User> findByParentAdminId(@Param("adminId") Long adminId);
+    
+    // Count users by parent admin and role
+    @Query("SELECT COUNT(u) FROM User u JOIN u.roles r WHERE u.parentAdminId = :adminId AND r.name = :roleName")
+    long countByParentAdminIdAndRole(@Param("adminId") Long adminId, @Param("roleName") String roleName);
+    
+    // Find all admins
+    @Query("SELECT u FROM User u JOIN u.roles r WHERE r.name = 'ADMIN'")
+    List<User> findAllAdmins();
 }

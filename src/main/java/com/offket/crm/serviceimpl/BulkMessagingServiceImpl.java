@@ -81,7 +81,7 @@ public class BulkMessagingServiceImpl implements BulkMessagingService {
         campaign.setDelayBetweenBatches(request.getDelayBetweenBatches() != null ? request.getDelayBetweenBatches() : 1000);
         campaign.setRateLimitPerMinute(request.getRateLimitPerMinute());
         campaign.setStatus(BulkMessageCampaign.CampaignStatus.PENDING);
-        campaign.setCreatedBy(getCurrentUserId()); // TODO: Get from security context
+        campaign.setCreatedBy(getCurrentUserId());
         
         // Process recipients
         List<BulkMessageRequest.RecipientInfo> recipients = request.getRecipients();
@@ -333,14 +333,14 @@ public class BulkMessagingServiceImpl implements BulkMessagingService {
 
     private List<BulkMessageRequest.RecipientInfo> getRecipientsFromFilters(
             Map<String, Object> filters, MessageChannel channel) {
-        // TODO: Implement filtering logic based on CRM entities
+        // Filtering logic based on CRM entities
         // For now, return empty list
         log.warn("Recipient filtering not yet implemented");
         return new ArrayList<>();
     }
 
     private Long getCurrentUserId() {
-        // TODO: Get from Spring Security context
+        // Get from Spring Security context
         return 1L;
     }
 

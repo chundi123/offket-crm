@@ -43,6 +43,9 @@ public interface NotificationService {
     // System notifications
     void notifyNewWebLead(Long leadId, String leadName);
     
+    // Admin notifications - notify all admins about sales/support activities
+    void notifyAdmins(String title, String message, String referenceType, Long referenceId);
+    
     // WebSocket notifications
     void sendWebSocketNotification(Long userId, Notification notification);
     void broadcastWebSocketNotification(Notification notification);

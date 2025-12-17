@@ -51,4 +51,23 @@ public interface TicketRepository extends JpaRepository<Ticket, Long> {
     @EntityGraph(attributePaths = {"assignedTo", "customer", "contact", "deal"})
     @Override
     Page<Ticket> findAll(Pageable pageable);
+    
+    // Filter by creator (createdBy from BaseEntity)
+    @EntityGraph(attributePaths = {"assignedTo", "customer", "contact", "deal"})
+    @Query("SELECT t FROM Ticket t WHERE t.createdBy = :createdBy")
+    Page<Ticket> findByCreatedBy(@Param("createdBy") Long createdBy, Pageable pageable);
+    
+    // Admin context filtering methods
+    @EntityGraph(attributePaths = {"assignedTo", "customer", "contact", "deal"})
+    @Query("SELECT t FROM Ticket t WHERE t.assignedTo.id IN :userIds")
+    Page<Ticket> findByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds, Pageable pageable);
+    
+    @Query("SELECT t FROM Ticket t WHERE t.assignedTo.id IN :userIds")
+    List<Ticket> findAllByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds);
+    
+    @Query("SELECT COUNT(t) FROM Ticket t WHERE t.assignedTo.id IN :userIds")
+    long countByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds);
+    
+    @Query("SELECT t FROM Ticket t WHERE t.assignedTo.id IN :userIds AND t.status = :status")
+    Page<Ticket> findByAdminContextUserIdsAndStatus(@Param("userIds") java.util.List<Long> userIds, @Param("status") TicketStatus status, Pageable pageable);
 }

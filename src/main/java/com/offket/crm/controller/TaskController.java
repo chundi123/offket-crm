@@ -13,6 +13,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/tasks")
@@ -24,9 +25,12 @@ public class TaskController {
 
     // CREATE
     @PostMapping
-    public ResponseEntity<TaskResponse> createTask(@Valid @RequestBody TaskRequest request) {
+    public ResponseEntity<Map<String, Object>> createTask(@Valid @RequestBody TaskRequest request) {
         TaskResponse response = taskService.createTask(request);
-        return ResponseEntity.status(201).body(response);
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("data", response);
+        result.put("message", "Task added successfully");
+        return ResponseEntity.status(201).body(result);
     }
 
     // GET BY ID
@@ -60,19 +64,24 @@ public class TaskController {
 
     // UPDATE
     @PutMapping("/{id}")
-    public ResponseEntity<TaskResponse> updateTask(
+    public ResponseEntity<Map<String, Object>> updateTask(
             @PathVariable Long id,
             @Valid @RequestBody TaskRequest request) {
         TaskResponse response = taskService.updateTask(id, request);
-        return ResponseEntity.ok(response);
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("data", response);
+        result.put("message", "Task updated successfully");
+        return ResponseEntity.ok(result);
     }
 
     // DELETE
     @DeleteMapping("/{id}")
     @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ROLE_SUPER_ADMIN')")
-    public ResponseEntity<Void> deleteTask(@PathVariable Long id) {
+    public ResponseEntity<Map<String, Object>> deleteTask(@PathVariable Long id) {
         taskService.deleteTask(id);
-        return ResponseEntity.noContent().build();
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("message", "Task deleted successfully");
+        return ResponseEntity.ok(result);
     }
 
     // ASSIGN TASK TO USER

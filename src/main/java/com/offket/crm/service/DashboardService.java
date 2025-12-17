@@ -20,4 +20,9 @@ public interface DashboardService {
      * Get support dashboard data for the current user
      */
     SupportDashboardDto getSupportDashboard();
+    
+    /**
+     * Get super admin dashboard data (only for SUPER_ADMIN role)
+     */
+    com.offket.crm.dto.dashboard.SuperAdminDashboardDto getSuperAdminDashboard();
 }

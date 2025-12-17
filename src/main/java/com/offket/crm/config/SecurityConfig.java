@@ -1,6 +1,7 @@
 package com.offket.crm.config;
 
 import com.offket.crm.filter.AuthenticationAuditFilter;
+import com.offket.crm.filter.SubscriptionFilter;
 import com.offket.crm.serviceimpl.CustomUserDetailsService;
 import com.offket.crm.util.JwtAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
@@ -41,6 +42,7 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final AuthenticationAuditFilter authenticationAuditFilter;
+    private final SubscriptionFilter subscriptionFilter;
     private final CustomUserDetailsService userDetailsService;
     private final OAuth2SuccessHandler oauth2SuccessHandler;
     private final OAuth2FailureHandler oauth2FailureHandler;
@@ -54,12 +56,14 @@ public class SecurityConfig {
 
     public SecurityConfig(JwtAuthenticationFilter jwtAuthenticationFilter,
                           AuthenticationAuditFilter authenticationAuditFilter,
+                          SubscriptionFilter subscriptionFilter,
                           CustomUserDetailsService userDetailsService,
                           OAuth2SuccessHandler oauth2SuccessHandler,
                           OAuth2FailureHandler oauth2FailureHandler,
                           Environment environment) {
         this.jwtAuthenticationFilter = jwtAuthenticationFilter;
         this.authenticationAuditFilter = authenticationAuditFilter;
+        this.subscriptionFilter = subscriptionFilter;
         this.userDetailsService = userDetailsService;
         this.oauth2SuccessHandler = oauth2SuccessHandler;
         this.oauth2FailureHandler = oauth2FailureHandler;
@@ -96,6 +100,9 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // ✅ allow preflight requests
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                
+                // PHONEPE WEBHOOKS - Must be public for PhonePe to send notifications
+                .requestMatchers("/api/webhooks/phonepe/**").permitAll()
 
                 // STATIC RESOURCES
                 .requestMatchers("/favicon.ico", "/error", "/robots.txt").permitAll()
@@ -150,7 +157,8 @@ public class SecurityConfig {
                 .failureHandler(oauth2FailureHandler)
             )
             .addFilterBefore(authenticationAuditFilter, UsernamePasswordAuthenticationFilter.class)
-            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+            .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
+            .addFilterAfter(subscriptionFilter, JwtAuthenticationFilter.class);
 
         return http.build();
     }

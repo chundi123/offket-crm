@@ -1,11 +1,9 @@
 package com.offket.crm.dto.auth;
 
-import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 @Data
 public class LogoutRequest {
-    
-    @NotBlank
+    // Token is optional - can be extracted from Authorization header if not provided
     private String token;
 }

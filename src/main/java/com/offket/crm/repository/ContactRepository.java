@@ -23,4 +23,14 @@ public interface ContactRepository extends JpaRepository<Contact, Long> {
     List<Contact> findByDealId(Long dealId);
     
     java.util.Optional<Contact> findByEmail(String email);
+    
+    // Admin context filtering methods
+    @Query("SELECT c FROM Contact c WHERE c.owner.id IN :userIds")
+    Page<Contact> findByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds, Pageable pageable);
+    
+    @Query("SELECT c FROM Contact c WHERE c.owner.id IN :userIds")
+    List<Contact> findAllByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds);
+    
+    @Query("SELECT COUNT(c) FROM Contact c WHERE c.owner.id IN :userIds")
+    long countByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds);
 }

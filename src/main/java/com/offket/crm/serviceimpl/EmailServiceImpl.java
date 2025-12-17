@@ -46,16 +46,7 @@ public class EmailServiceImpl implements EmailService {
             if (mailSender == null) {
                 log.error("CRITICAL: JavaMailSender is not configured. Email cannot be sent.");
                 log.error("To fix: Configure spring.mail.* properties in application.yml");
-                log.error("Email details - To: {}, Subject: {}, Message length: {} chars", 
-                         to, subject, text != null ? text.length() : 0);
-                // In development, print code to console for testing
-                if (text != null && (text.contains("verification code") || text.contains("Verification Code"))) {
-                    log.warn("=== VERIFICATION CODE (Email service not configured) ===");
-                    log.warn("Email: {}", to);
-                    log.warn("Code: {}", extractCodeFromText(text));
-                    log.warn("========================================================");
-                }
-                throw new RuntimeException("Email service is not configured. Please configure spring.mail.* properties.");
+                throw new RuntimeException("Email service is not configured. Please configure spring.mail.* properties in application.yml");
             }
             
             SimpleMailMessage message = new SimpleMailMessage();
@@ -76,19 +67,6 @@ public class EmailServiceImpl implements EmailService {
         }
     }
     
-    /**
-     * Extract verification code from email text for logging
-     */
-    private String extractCodeFromText(String text) {
-        if (text == null) return "N/A";
-        // Look for patterns like "code is: 123456" or "code: 123456"
-        java.util.regex.Pattern pattern = java.util.regex.Pattern.compile("(?:code|Code)[: ]+([0-9]{4,6})");
-        java.util.regex.Matcher matcher = pattern.matcher(text);
-        if (matcher.find()) {
-            return matcher.group(1);
-        }
-        return "Not found in text";
-    }
 
     @Override
     public void sendNotificationEmail(String to, String notificationType, String details) {

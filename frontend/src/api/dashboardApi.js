@@ -15,6 +15,10 @@ const dashboardApi = {
   
   getSupport: () => {
     return axiosInstance.get('/dashboard/support')
+  },
+  
+  getSuperAdmin: () => {
+    return axiosInstance.get('/dashboard/super-admin')
   }
 }
 

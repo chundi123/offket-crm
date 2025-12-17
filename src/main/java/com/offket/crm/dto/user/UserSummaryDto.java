@@ -14,4 +14,6 @@ public class UserSummaryDto {
     private String username;
     private String email;
     private Boolean active;
+    private String role; // Single role for display (first role if multiple)
+    private java.util.Set<String> roles; // All roles
 }

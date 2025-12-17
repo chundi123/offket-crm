@@ -51,17 +51,8 @@ public class TestMailConfig {
     @Primary
     public WebSocketNotificationService webSocketNotificationService() {
         // No-op websocket broadcaster for tests
-        return new WebSocketNotificationService() {
-            @Override
-            public void sendNotificationToUser(Long userId, com.offket.crm.model.Notification notification) {
-                // no-op
-            }
-
-            @Override
-            public void broadcastNotification(com.offket.crm.model.Notification notification) {
-                // no-op
-            }
-        };
+        // Pass null for SimpMessagingTemplate since we don't need WebSocket in tests
+        return new WebSocketNotificationService(null);
     }
 }
 

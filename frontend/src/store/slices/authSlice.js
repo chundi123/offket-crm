@@ -9,7 +9,26 @@ const initializeAuthState = () => {
   
   if (token && !tokenService.isTokenExpired(token)) {
     // Token is valid, restore user from token
-    const user = tokenService.getUserFromToken()
+    const userFromToken = tokenService.getUserFromToken()
+    
+    // Try to get user from localStorage (has more complete info including username)
+    let user = userFromToken;
+    try {
+      const storedUser = localStorage.getItem('user');
+      if (storedUser) {
+        const parsedUser = JSON.parse(storedUser);
+        // Merge stored user with token user (stored user has priority for username)
+        user = {
+          ...userFromToken,
+          ...parsedUser,
+          username: parsedUser.username || userFromToken?.username,
+          email: parsedUser.email || userFromToken?.email
+        };
+      }
+    } catch (e) {
+      console.error('Error reading user from localStorage:', e);
+    }
+    
     return {
       user: user,
       token: token,
@@ -164,6 +183,9 @@ const authSlice = createSlice({
         state.loading = false
         state.isAuthenticated = true
         
+        // Clear previous tokens before storing new ones (prevent conflicts when switching users)
+        tokenService.clearTokens()
+        
         // Handle roles - ensure it's an array
         let roles = action.payload.roles || [];
         if (typeof roles === 'string') {
@@ -186,10 +208,18 @@ const authSlice = createSlice({
           username: action.payload.username || action.payload.user?.username,
           email: action.payload.email || action.payload.user?.email,
           name: action.payload.name || action.payload.user?.name,
-          roles: roles
+          roles: roles,
+          registrationCode: action.payload.registrationCode // Include registration code for admins
         }
         state.token = action.payload.token
         state.refreshToken = action.payload.refreshToken || null
+        
+        // Store user info in localStorage for persistence
+        try {
+          localStorage.setItem('user', JSON.stringify(state.user));
+        } catch (e) {
+          console.error('Error storing user in localStorage:', e);
+        }
         
         // Store tokens using token service
         tokenService.storeTokens(action.payload.token, action.payload.refreshToken)
@@ -214,7 +244,38 @@ const authSlice = createSlice({
       .addCase(register.fulfilled, (state, action) => {
         state.loading = false
         state.error = null
-        // Registration successful - user data is in action.payload if needed
+        state.isAuthenticated = true
+        
+        // Handle roles - ensure it's an array
+        let roles = action.payload.roles || [];
+        if (typeof roles === 'string') {
+          roles = [roles];
+        } else if (!Array.isArray(roles)) {
+          roles = [];
+        }
+        
+        // Clean up role names (remove "ROLE_" prefix)
+        roles = roles.map(role => {
+          if (typeof role === 'string') {
+            return role.replace(/^ROLE_/, '').toUpperCase();
+          }
+          return role;
+        });
+        
+        // Store user data and tokens after registration
+        state.user = {
+          id: action.payload.id || action.payload.user?.id,
+          username: action.payload.username || action.payload.user?.username,
+          email: action.payload.email || action.payload.user?.email,
+          roles: roles
+        }
+        state.token = action.payload.token || action.payload.accessToken
+        state.refreshToken = action.payload.refreshToken
+        
+        // Store tokens using token service
+        if (state.token) {
+          tokenService.storeTokens(state.token, state.refreshToken)
+        }
       })
       .addCase(register.rejected, (state, action) => {
         state.loading = false

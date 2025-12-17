@@ -41,4 +41,17 @@ public interface DealRepository extends JpaRepository<Deal, Long> {
     
     // New methods for automation
     List<Deal> findByStageInAndUpdatedAtBefore(List<DealStage> stages, LocalDateTime dateTime);
+    
+    // Admin context filtering methods
+    @Query("SELECT d FROM Deal d WHERE d.owner.id IN :userIds")
+    Page<Deal> findByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds, Pageable pageable);
+    
+    @Query("SELECT d FROM Deal d WHERE d.owner.id IN :userIds")
+    List<Deal> findAllByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds);
+    
+    @Query("SELECT COUNT(d) FROM Deal d WHERE d.owner.id IN :userIds")
+    long countByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds);
+    
+    @Query("SELECT d FROM Deal d WHERE d.owner.id IN :userIds AND d.stage = :stage")
+    Page<Deal> findByAdminContextUserIdsAndStage(@Param("userIds") java.util.List<Long> userIds, @Param("stage") DealStage stage, Pageable pageable);
 }

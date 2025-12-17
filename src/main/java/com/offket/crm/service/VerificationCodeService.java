@@ -46,21 +46,8 @@ public class VerificationCodeService {
                 code, CODE_EXPIRY_MINUTES
             );
             
-            try {
-                emailService.sendSimpleMessage(email, subject, message);
-            } catch (Exception e) {
-                // Log the error but don't fail - code is still stored and can be used
-                // In production, you might want to log this to a monitoring system
-                System.err.println("Failed to send verification email to " + email + ": " + e.getMessage());
-                // For development, print the code to console if email fails
-                System.out.println("\n=== VERIFICATION CODE (Email sending failed) ===");
-                System.out.println("Email: " + email);
-                System.out.println("Code: " + code);
-                System.out.println("Type: " + type);
-                System.out.println("Expires in: " + CODE_EXPIRY_MINUTES + " minutes");
-                System.out.println("================================================\n");
-                // Don't throw - code is still valid and stored
-            }
+            // Email sending is MANDATORY - throw exception if it fails
+            emailService.sendSimpleMessage(email, subject, message);
         } catch (Exception e) {
             // If code generation or storage fails, throw exception
             throw new RuntimeException("Failed to generate verification code: " + e.getMessage(), e);
@@ -69,6 +56,9 @@ public class VerificationCodeService {
     
     /**
      * Verify code for email
+     * For PASSWORD_RESET type, allows code to be used twice:
+     * 1. First verification (frontend verification step)
+     * 2. Second verification (password reset step)
      */
     public boolean verifyCode(String email, String code, String type) {
         VerificationCodeData data = codeStore.get(email.toLowerCase());
@@ -85,9 +75,22 @@ public class VerificationCodeService {
         
         // Check if code matches and type matches
         if (data.code.equals(code) && data.type.equals(type)) {
-            // Remove code after successful verification
-            codeStore.remove(email.toLowerCase());
-            return true;
+            // For PASSWORD_RESET, allow code to be used twice
+            if ("PASSWORD_RESET".equals(type)) {
+                if (!data.verified) {
+                    // First verification - mark as verified but don't remove
+                    data.verified = true;
+                    return true;
+                } else {
+                    // Second verification - remove code after this use
+                    codeStore.remove(email.toLowerCase());
+                    return true;
+                }
+            } else {
+                // For other types (REGISTRATION), remove after first use
+                codeStore.remove(email.toLowerCase());
+                return true;
+            }
         }
         
         return false;
@@ -126,11 +129,13 @@ public class VerificationCodeService {
         String code;
         LocalDateTime expiryTime;
         String type; // "REGISTRATION" or "PASSWORD_RESET"
+        boolean verified; // Track if code was verified (for password reset flow)
         
         VerificationCodeData(String code, LocalDateTime expiryTime, String type) {
             this.code = code;
             this.expiryTime = expiryTime;
             this.type = type;
+            this.verified = false;
         }
     }
 }

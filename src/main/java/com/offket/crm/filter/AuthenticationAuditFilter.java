@@ -7,6 +7,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.lang.NonNull;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -19,6 +20,7 @@ import java.io.IOException;
 public class AuthenticationAuditFilter extends OncePerRequestFilter {
 
     @Autowired
+    @Lazy
     private AuditLogService auditLogService;
 
     @Override
@@ -95,7 +97,7 @@ public class AuthenticationAuditFilter extends OncePerRequestFilter {
                             "AUTHENTICATION",
                             null,
                             "User logged in",
-                            "Logout attempt",
+                            null,
                             ipAddress,
                             userAgent,
                             sessionId

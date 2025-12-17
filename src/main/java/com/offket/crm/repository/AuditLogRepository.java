@@ -42,6 +42,22 @@ public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     @Query("SELECT a FROM AuditLog a WHERE a.userId = :userId AND a.action = :action")
     Page<AuditLog> findByUserIdAndAction(@Param("userId") Long userId, @Param("action") String action, Pageable pageable);
     
+    // Admin context filtering methods
+    @Query("SELECT a FROM AuditLog a WHERE a.userId IN :userIds ORDER BY a.timestamp DESC")
+    Page<AuditLog> findByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds, Pageable pageable);
+    
+    @Query("SELECT a FROM AuditLog a WHERE a.userId IN :userIds AND a.action = :action ORDER BY a.timestamp DESC")
+    Page<AuditLog> findByAdminContextUserIdsAndAction(@Param("userIds") java.util.List<Long> userIds, @Param("action") String action, Pageable pageable);
+    
+    @Query("SELECT a FROM AuditLog a WHERE a.userId IN :userIds AND a.entityType = :entityType ORDER BY a.timestamp DESC")
+    Page<AuditLog> findByAdminContextUserIdsAndEntityType(@Param("userIds") java.util.List<Long> userIds, @Param("entityType") String entityType, Pageable pageable);
+    
+    @Query("SELECT a FROM AuditLog a WHERE a.userId IN :userIds AND a.timestamp BETWEEN :startDate AND :endDate ORDER BY a.timestamp DESC")
+    Page<AuditLog> findByAdminContextUserIdsAndDateRange(@Param("userIds") java.util.List<Long> userIds, 
+                                                          @Param("startDate") LocalDateTime startDate, 
+                                                          @Param("endDate") LocalDateTime endDate, 
+                                                          Pageable pageable);
+    
     @Query("SELECT a FROM AuditLog a WHERE a.entityType = :entityType AND a.entityId = :entityId ORDER BY a.timestamp DESC")
     List<AuditLog> findLatestChangesForEntity(@Param("entityType") String entityType, 
                                             @Param("entityId") Long entityId);

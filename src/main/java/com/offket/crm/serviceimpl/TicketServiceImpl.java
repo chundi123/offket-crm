@@ -10,6 +10,8 @@ import com.offket.crm.repository.ContactRepository;
 import com.offket.crm.service.TicketService;
 import com.offket.crm.service.NotificationService;
 import com.offket.crm.service.SecurityService;
+import com.offket.crm.service.AuditLogService;
+import com.offket.crm.util.AuditLogHelper;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -31,17 +33,20 @@ public class TicketServiceImpl implements TicketService {
     private final ContactRepository contactRepository;
     private final NotificationService notificationService;
     private final SecurityService securityService;
+    private final AuditLogService auditLogService;
 
     public TicketServiceImpl(TicketRepository ticketRepository,
                             UserRepository userRepository,
                             ContactRepository contactRepository,
                             NotificationService notificationService,
-                            SecurityService securityService) {
+                            SecurityService securityService,
+                            AuditLogService auditLogService) {
         this.ticketRepository = ticketRepository;
         this.userRepository = userRepository;
         this.contactRepository = contactRepository;
         this.notificationService = notificationService;
         this.securityService = securityService;
+        this.auditLogService = auditLogService;
     }
 
     @Override
@@ -56,11 +61,22 @@ public class TicketServiceImpl implements TicketService {
         
         try {
             if (securityService.isAdmin(currentUser)) {
-                // Admin can see all tickets - @EntityGraph will eagerly load relations
-                tickets = ticketRepository.findAll(pageable);
+                // Admin can see all tickets in their admin context
+                java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
+                if (adminContextUserIds.isEmpty()) {
+                    // SUPER_ADMIN - can see all tickets
+                    tickets = ticketRepository.findAll(pageable);
+                } else {
+                    // Regular ADMIN - see only tickets from their admin context
+                    tickets = ticketRepository.findByAdminContextUserIds(adminContextUserIds, pageable);
+                }
             } else if (securityService.isSupport(currentUser)) {
-                // Support can see all tickets - @EntityGraph will eagerly load relations
-                tickets = ticketRepository.findAll(pageable);
+                // Support can ONLY see tickets they are assigned to or created
+                Long userId = currentUser.getId();
+                if (userId == null) {
+                    throw new IllegalStateException("User ID is null");
+                }
+                tickets = ticketRepository.findByCreatedBy(userId, pageable);
             } else {
                 // Sales has no access to tickets
                 throw new AccessDeniedException("Sales users cannot access tickets");
@@ -169,7 +185,13 @@ public class TicketServiceImpl implements TicketService {
             ticket.setAssignedTo(currentUser);
         }
         
+        // Set createdBy to track who created the ticket (for access control)
+        ticket.setCreatedBy(currentUser.getId());
+        
         Ticket saved = ticketRepository.save(ticket);
+
+        // Log audit trail
+        AuditLogHelper.logCreate("TICKET", saved.getId(), saved, auditLogService, securityService);
 
         // Notify assigned user
         if (saved.getAssignedTo() != null && saved.getAssignedTo().getId() != null) {
@@ -177,6 +199,17 @@ public class TicketServiceImpl implements TicketService {
                     saved.getAssignedTo().getId(),
                     saved.getId(),
                     saved.getSubject()
+            );
+        }
+        
+        // Notify all admins if created by support (not admin)
+        if (!securityService.isAdmin(currentUser)) {
+            String creatorName = currentUser.getUsername() != null ? currentUser.getUsername() : currentUser.getEmail();
+            notificationService.notifyAdmins(
+                "New Ticket Created",
+                creatorName + " created a new ticket: " + saved.getSubject(),
+                "TICKET",
+                saved.getId()
             );
         }
         
@@ -195,6 +228,17 @@ public class TicketServiceImpl implements TicketService {
         
         User currentUser = securityService.getCurrentUser();
         Long oldAssigneeId = ticket.getAssignedTo() != null ? ticket.getAssignedTo().getId() : null;
+
+        // Store old ticket state for audit logging
+        Ticket oldTicket = new Ticket();
+        oldTicket.setId(ticket.getId());
+        oldTicket.setSubject(ticket.getSubject());
+        oldTicket.setDescription(ticket.getDescription());
+        oldTicket.setStatus(ticket.getStatus());
+        oldTicket.setPriority(ticket.getPriority());
+        if (ticket.getAssignedTo() != null) {
+            oldTicket.setAssignedTo(ticket.getAssignedTo());
+        }
 
         ticket.setSubject(ticketRequest.getSubject());
         ticket.setDescription(ticketRequest.getDescription());
@@ -249,10 +293,19 @@ public class TicketServiceImpl implements TicketService {
         if (ticketRequest.getAssignedToUserId() != null && securityService.isAdmin(currentUser)) {
             User assignee = userRepository.findById(ticketRequest.getAssignedToUserId())
                     .orElseThrow(() -> new EntityNotFoundException("User not found: " + ticketRequest.getAssignedToUserId()));
+            
+            // Validate that assignee is in admin's context
+            if (!securityService.canAccessAdminContext(assignee.getId())) {
+                throw new AccessDeniedException("Cannot assign ticket to user outside your admin context");
+            }
+            
             ticket.setAssignedTo(assignee);
         }
         
         Ticket saved = ticketRepository.save(ticket);
+
+        // Log audit trail
+        AuditLogHelper.logUpdate("TICKET", saved.getId(), oldTicket, saved, auditLogService, securityService);
 
         // Notify assigned user if changed
         if (saved.getAssignedTo() != null && saved.getAssignedTo().getId() != null &&
@@ -269,8 +322,19 @@ public class TicketServiceImpl implements TicketService {
 
     @Override
     public void deleteTicket(Long id) {
-        // No one can delete tickets (as per requirements)
-        throw new AccessDeniedException("Tickets cannot be deleted");
+        // Only admin can delete tickets within their context
+        User currentUser = securityService.getCurrentUser();
+        if (!securityService.isAdmin(currentUser)) {
+            throw new AccessDeniedException("Only admin users can delete tickets");
+        }
+        
+        securityService.validateTicketAccess(id);
+        Ticket ticket = getTicketById(id);
+        
+        // Log audit trail before deletion
+        AuditLogHelper.logDelete("TICKET", id, ticket, auditLogService, securityService);
+        
+        ticketRepository.delete(ticket);
     }
 
     @Override
@@ -288,6 +352,14 @@ public class TicketServiceImpl implements TicketService {
         // Only support and admin can update ticket status
         if (!securityService.isSupport(currentUser) && !securityService.isAdmin(currentUser)) {
             throw new AccessDeniedException("Only support and admin users can update ticket status");
+        }
+        
+        // Zoho-level operational flow: Validate status transition
+        TicketStatus currentStatus = ticket.getStatus();
+        if (!isValidStatusTransition(currentStatus, status)) {
+            throw new IllegalStateException(
+                String.format("Invalid status transition from %s to %s", currentStatus, status)
+            );
         }
         
         TicketStatus oldStatus = ticket.getStatus();
@@ -344,6 +416,15 @@ public class TicketServiceImpl implements TicketService {
         Ticket ticket = getTicketById(ticketId);
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new EntityNotFoundException("User not found: " + userId));
+        
+        // Verify user is in admin's context
+        Long adminContextId = securityService.getAdminContextId(currentUser);
+        if (adminContextId != null) {
+            Long userAdminId = securityService.getAdminContextId(user);
+            if (!adminContextId.equals(userAdminId)) {
+                throw new AccessDeniedException("Cannot assign ticket to user outside your admin context");
+            }
+        }
 
         ticket.setAssignedTo(user);
         Ticket saved = ticketRepository.save(ticket);
@@ -499,5 +580,48 @@ public class TicketServiceImpl implements TicketService {
         int randomSuffix = (int)(Math.random() * 1000);
         
         return String.format("TKT-%s-%s-%03d", datePrefix, timePrefix, randomSuffix);
+    }
+    
+    /**
+     * Zoho-level operational flow: Validate ticket status transitions
+     * Ensures proper workflow: OPEN -> IN_PROGRESS -> RESOLVED -> CLOSED
+     * REOPENED can happen from RESOLVED or CLOSED
+     */
+    private boolean isValidStatusTransition(TicketStatus current, TicketStatus newStatus) {
+        // Same status is always valid
+        if (current == newStatus) {
+            return true;
+        }
+        
+        // Valid transitions based on Zoho-like workflow
+        switch (current) {
+            case OPEN:
+                // OPEN can go to IN_PROGRESS, RESOLVED, or CLOSED
+                return newStatus == TicketStatus.IN_PROGRESS || 
+                       newStatus == TicketStatus.RESOLVED || 
+                       newStatus == TicketStatus.CLOSED;
+            
+            case IN_PROGRESS:
+                // IN_PROGRESS can go to RESOLVED, CLOSED, or back to OPEN
+                return newStatus == TicketStatus.RESOLVED || 
+                       newStatus == TicketStatus.CLOSED || 
+                       newStatus == TicketStatus.OPEN;
+            
+            case RESOLVED:
+                // RESOLVED can go to CLOSED or REOPENED
+                return newStatus == TicketStatus.CLOSED || 
+                       newStatus == TicketStatus.REOPENED;
+            
+            case CLOSED:
+                // CLOSED can only be REOPENED (by admin)
+                return newStatus == TicketStatus.REOPENED;
+            
+            case REOPENED:
+                // REOPENED goes back to OPEN
+                return newStatus == TicketStatus.OPEN;
+            
+            default:
+                return false;
+        }
     }
 }

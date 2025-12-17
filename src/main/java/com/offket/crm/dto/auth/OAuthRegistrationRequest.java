@@ -12,8 +12,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class OAuthRegistrationRequest {
-    @NotBlank(message = "Username is required")
-    @Size(min = 3, max = 50, message = "Username must be between 3 and 50 characters")
+    // Username will be auto-generated from email, so it's optional
     private String username;
     
     @NotBlank(message = "Password is required")
@@ -21,7 +20,9 @@ public class OAuthRegistrationRequest {
     private String password;
     
     @NotBlank(message = "Role is required")
-    private String role; // "SALE" or "SUPPORT"
+    private String role; // "ADMIN", "SALE", or "SUPPORT"
+    
+    private String adminUsername; // Required for SALES/SUPPORT, not needed for ADMIN
     
     private String oauthProvider; // "GOOGLE" or "GITHUB"
     private String oauthProviderId; // Provider's user ID

@@ -45,4 +45,11 @@ public class DashboardController {
         SupportDashboardDto response = dashboardService.getSupportDashboard();
         return ResponseEntity.ok(response);
     }
+    
+    @GetMapping("/super-admin")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPER_ADMIN')")
+    public ResponseEntity<com.offket.crm.dto.dashboard.SuperAdminDashboardDto> getSuperAdminDashboard() {
+        com.offket.crm.dto.dashboard.SuperAdminDashboardDto response = dashboardService.getSuperAdminDashboard();
+        return ResponseEntity.ok(response);
+    }
 }

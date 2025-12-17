@@ -9,6 +9,7 @@ import com.offket.crm.dto.auth.VerificationCodeRequest;
 import com.offket.crm.dto.auth.VerifyCodeRequest;
 import com.offket.crm.dto.auth.ResetPasswordRequest;
 import com.offket.crm.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -16,7 +17,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
-@CrossOrigin(origins = {"http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:3000", "http://127.0.0.1:5173"}, allowCredentials = "true")
+@CrossOrigin(origins = {"${frontend.url:http://localhost:3000}", "http://localhost:3000", "http://localhost:5173", "http://127.0.0.1:3000", "http://127.0.0.1:5173"}, allowCredentials = "true")
 public class AuthController {
 
     private final AuthService authService;
@@ -27,9 +28,12 @@ public class AuthController {
 
     // REGISTER
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<Map<String, Object>> register(@Valid @RequestBody RegisterRequest request) {
         AuthResponse response = authService.register(request);
-        return ResponseEntity.status(201).body(response);
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("data", response);
+        result.put("message", "Registered successfully");
+        return ResponseEntity.status(201).body(result);
     }
 
     // LOGIN
@@ -48,9 +52,26 @@ public class AuthController {
     
     // LOGOUT
     @PostMapping("/logout")
-    public ResponseEntity<?> logout(@Valid @RequestBody LogoutRequest request) {
-        authService.logout(request.getToken());
-        return ResponseEntity.ok().build();
+    public ResponseEntity<Map<String, Object>> logout(
+            @RequestBody(required = false) LogoutRequest request,
+            HttpServletRequest httpRequest) {
+        String token = null;
+        
+        // Try to get token from request body first
+        if (request != null && request.getToken() != null && !request.getToken().trim().isEmpty()) {
+            token = request.getToken();
+        } else {
+            // Extract token from Authorization header
+            String authHeader = httpRequest.getHeader("Authorization");
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                token = authHeader.substring(7).trim();
+            }
+        }
+        
+        authService.logout(token);
+        Map<String, Object> response = new java.util.HashMap<>();
+        response.put("message", "Logged out successfully");
+        return ResponseEntity.ok(response);
     }
     
     // SEND VERIFICATION CODE (for registration)
@@ -76,9 +97,20 @@ public class AuthController {
     
     // FORGOT PASSWORD - SEND CODE
     @PostMapping("/forgot-password")
-    public ResponseEntity<?> forgotPassword(@Valid @RequestBody VerificationCodeRequest request) {
-        authService.sendPasswordResetCode(request);
-        return ResponseEntity.ok().build();
+    public ResponseEntity<Map<String, Object>> forgotPassword(@Valid @RequestBody VerificationCodeRequest request) {
+        try {
+            authService.sendPasswordResetCode(request);
+            Map<String, Object> response = new java.util.HashMap<>();
+            response.put("message", "Verification code sent successfully");
+            return ResponseEntity.ok(response);
+        } catch (RuntimeException e) {
+            if (e.getMessage() != null && e.getMessage().contains("not registered")) {
+                Map<String, Object> response = new java.util.HashMap<>();
+                response.put("message", "Email was not registered");
+                return ResponseEntity.badRequest().body(response);
+            }
+            throw e;
+        }
     }
     
     // VERIFY PASSWORD RESET CODE
@@ -97,8 +129,10 @@ public class AuthController {
     
     // RESET PASSWORD
     @PostMapping("/reset-password")
-    public ResponseEntity<?> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+    public ResponseEntity<Map<String, Object>> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
         authService.resetPassword(request);
-        return ResponseEntity.ok().build();
+        Map<String, Object> response = new java.util.HashMap<>();
+        response.put("message", "Password reset successfully");
+        return ResponseEntity.ok(response);
     }
 }

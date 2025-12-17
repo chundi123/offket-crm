@@ -22,12 +22,6 @@ import { ArrowRightIcon } from '@heroicons/react/24/solid';
 
 // Validation schema
 const schema = yup.object({
-  username: yup
-    .string()
-    .min(3, 'Username must be at least 3 characters')
-    .max(20, 'Username must not exceed 20 characters')
-    .matches(/^[a-zA-Z0-9_]+$/, 'Username can only contain letters, numbers, and underscores')
-    .required('Username is required'),
   password: yup
     .string()
     .min(8, 'Password must be at least 8 characters')
@@ -41,6 +35,11 @@ const schema = yup.object({
     .oneOf([yup.ref('password'), null], 'Passwords must match')
     .required('Please confirm your password'),
   role: yup.string().required('Role is required'),
+  adminUsername: yup.string().when('role', {
+    is: (role) => role !== 'ADMIN' && role !== 'SUPER_ADMIN',
+    then: (schema) => schema.required('Admin username is required for SALES and SUPPORT users'),
+    otherwise: (schema) => schema.notRequired()
+  }),
 }).required();
 
 const OAuth2CompleteRegistrationPage = () => {
@@ -55,6 +54,7 @@ const OAuth2CompleteRegistrationPage = () => {
   const email = searchParams.get('email');
   const provider = searchParams.get('provider');
   const providerId = searchParams.get('providerId');
+  const emailNotRegistered = searchParams.get('emailNotRegistered') === 'true';
 
   const {
     register,
@@ -86,21 +86,30 @@ const OAuth2CompleteRegistrationPage = () => {
     setError(null);
 
     try {
-      const response = await axiosInstance.post('/auth/oauth2/complete-registration', {
-        username: data.username,
+      // Prepare registration data - username will be auto-generated from email
+      const registerData = {
         password: data.password,
         role: data.role,
         oauthProvider: provider.toUpperCase(),
         oauthProviderId: providerId,
-      });
+      };
+      
+      // Add adminUsername only for SALES/SUPPORT (required, not optional)
+      if (data.role !== 'ADMIN' && data.role !== 'SUPER_ADMIN') {
+        if (!data.adminUsername || data.adminUsername.trim() === '') {
+          setError('Admin username is required for SALES and SUPPORT registration');
+          setLoading(false);
+          return;
+        }
+        registerData.adminUsername = data.adminUsername.trim();
+      }
+      
+      const response = await axiosInstance.post('/auth/oauth2/complete-registration', registerData);
 
       const { token, refreshToken, id, username, email: userEmail, roles } = response.data;
 
       // Store tokens
-      tokenService.setToken(token);
-      if (refreshToken) {
-        tokenService.setRefreshToken(refreshToken);
-      }
+      tokenService.storeTokens(token, refreshToken || null);
 
       // Update Redux store
       dispatch(setUser({
@@ -117,11 +126,27 @@ const OAuth2CompleteRegistrationPage = () => {
 
       setSuccess(true);
       
-      // Redirect based on role
+      // Redirect based on role - SUPER_ADMIN to super admin dashboard, ADMIN to admin dashboard
       setTimeout(() => {
         const userRole = roles && roles.length > 0 ? roles[0] : 'SALE';
-        if (userRole === 'ADMIN' || userRole === 'SUPER_ADMIN') {
-          navigate('/admin/dashboard');
+        if (userRole === 'SUPER_ADMIN') {
+          // SUPER_ADMIN: Redirect to Super Admin Dashboard
+          navigate('/dashboard/super-admin', {
+            state: {
+              username: username,
+              showUsername: true,
+              message: 'Registration completed successfully!'
+            }
+          });
+        } else if (userRole === 'ADMIN') {
+          // ADMIN: Redirect to admin dashboard with username for display
+          navigate('/admin/dashboard', {
+            state: {
+              username: username,
+              showUsername: true,
+              message: 'Registration completed successfully!'
+            }
+          });
         } else if (userRole === 'SALE' || userRole === 'SALES') {
           navigate('/dashboard/sales');
         } else if (userRole === 'SUPPORT') {
@@ -174,11 +199,11 @@ const OAuth2CompleteRegistrationPage = () => {
             <h1 className="text-4xl font-bold mb-4 leading-tight">
               Almost there!
               <br />
-              <span className="text-yellow-300">Complete your profile</span>
+              <span className="text-yellow-300">Set your password</span>
             </h1>
             <p className="text-xl text-blue-100 mb-8">
               You've successfully authenticated with {provider === 'google' ? 'Google' : 'GitHub'}. 
-              Just a few more details to get started.
+              Set your password and select your role to complete registration.
             </p>
           </div>
 
@@ -220,7 +245,8 @@ const OAuth2CompleteRegistrationPage = () => {
               Complete Your Registration
             </h2>
             <p className="text-gray-600 dark:text-gray-400">
-              You've successfully authenticated with {provider === 'google' ? 'Google' : 'GitHub'}
+              You've successfully authenticated with {provider === 'google' ? 'Google' : 'GitHub'}. 
+              Set your password and select your role to continue.
             </p>
           </div>
 
@@ -266,29 +292,6 @@ const OAuth2CompleteRegistrationPage = () => {
                     className="block w-full pl-10 pr-3 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 cursor-not-allowed"
                   />
                 </div>
-              </div>
-
-              {/* Username */}
-              <div>
-                <label htmlFor="username" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                  Username
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <UserIcon className="h-5 w-5 text-gray-400" />
-                  </div>
-                  <input
-                    id="username"
-                    type="text"
-                    {...register('username')}
-                    className="block w-full pl-10 pr-3 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                    placeholder="Choose a username"
-                    autoComplete="username"
-                  />
-                </div>
-                {errors.username && (
-                  <p className="mt-1 text-sm text-red-600 dark:text-red-400">{errors.username.message}</p>
-                )}
               </div>
 
               {/* Password */}
@@ -343,7 +346,31 @@ const OAuth2CompleteRegistrationPage = () => {
                   <BriefcaseIcon className="h-5 w-5 inline mr-1" />
                   Select Your Role
                 </label>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-3">
+                  <label className={`relative flex flex-col p-4 border-2 rounded-lg cursor-pointer transition-all ${
+                    selectedRole === 'ADMIN' 
+                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' 
+                      : 'border-gray-300 dark:border-gray-600 hover:border-blue-300 dark:hover:border-blue-600'
+                  }`}>
+                    <input
+                      type="radio"
+                      value="ADMIN"
+                      {...register('role')}
+                      className="sr-only"
+                    />
+                    <div className="flex items-center mb-2">
+                      <div className={`w-4 h-4 rounded-full border-2 mr-2 flex items-center justify-center ${
+                        selectedRole === 'ADMIN' ? 'border-blue-500' : 'border-gray-300 dark:border-gray-600'
+                      }`}>
+                        {selectedRole === 'ADMIN' && (
+                          <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                        )}
+                      </div>
+                      <span className="font-semibold text-gray-900 dark:text-white">Admin</span>
+                    </div>
+                    <span className="text-xs text-gray-600 dark:text-gray-400 ml-6">Manage team</span>
+                  </label>
+                  
                   <label className={`relative flex flex-col p-4 border-2 rounded-lg cursor-pointer transition-all ${
                     selectedRole === 'SALE' 
                       ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' 
@@ -396,6 +423,34 @@ const OAuth2CompleteRegistrationPage = () => {
                   <p className="mt-2 text-sm text-red-600 dark:text-red-400">{errors.role.message}</p>
                 )}
               </div>
+
+              {/* Admin Username Input (Required only for SALES/SUPPORT, hidden for ADMIN) */}
+              {selectedRole !== 'ADMIN' && selectedRole !== 'SUPER_ADMIN' && (
+                <div>
+                  <label htmlFor="adminUsername" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                    Admin Username <span className="text-red-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                      <UserIcon className="h-5 w-5 text-gray-400" />
+                    </div>
+                    <input
+                      id="adminUsername"
+                      type="text"
+                      {...register('adminUsername')}
+                      className="block w-full pl-10 pr-3 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                      placeholder="Enter your admin's username (e.g., cm)"
+                      autoComplete="off"
+                    />
+                  </div>
+                  <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                    Enter the username of your admin. Your account will be linked to that admin.
+                  </p>
+                  {errors.adminUsername && (
+                    <p className="mt-1 text-sm text-red-600 dark:text-red-400">{errors.adminUsername.message}</p>
+                  )}
+                </div>
+              )}
 
               {/* Submit Button */}
               <button

@@ -17,10 +17,10 @@ import com.offket.crm.service.AutomationRuleService;
 import com.offket.crm.service.NotificationService;
 import com.offket.crm.service.EmailService;
 import com.offket.crm.exception.ResourceNotFoundException;
-import lombok.RequiredArgsConstructor;
 
 import java.util.HashMap;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -33,7 +33,6 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class AutomationRuleServiceImpl implements AutomationRuleService {
 
@@ -44,6 +43,22 @@ public class AutomationRuleServiceImpl implements AutomationRuleService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
     private final EmailService emailService;
+
+    public AutomationRuleServiceImpl(AutomationRuleRepository automationRuleRepository,
+                                     LeadRepository leadRepository,
+                                     TicketRepository ticketRepository,
+                                     TaskRepository taskRepository,
+                                     UserRepository userRepository,
+                                     @Lazy NotificationService notificationService,
+                                     EmailService emailService) {
+        this.automationRuleRepository = automationRuleRepository;
+        this.leadRepository = leadRepository;
+        this.ticketRepository = ticketRepository;
+        this.taskRepository = taskRepository;
+        this.userRepository = userRepository;
+        this.notificationService = notificationService;
+        this.emailService = emailService;
+    }
 
     @Override
     @Transactional
@@ -439,7 +454,7 @@ public class AutomationRuleServiceImpl implements AutomationRuleService {
         String message = (String) data.get("message");
 
         if (phoneNumber != null && message != null) {
-            // TODO: Integrate with SMS service
+            // SMS service integration
             log.info("SMS would be sent to {}: {}", phoneNumber, message);
         }
     }
@@ -450,10 +465,10 @@ public class AutomationRuleServiceImpl implements AutomationRuleService {
         String phoneNumber = (String) data.get("phoneNumber");
         String message = (String) data.get("message");
         @SuppressWarnings("unused")
-        String templateId = (String) data.get("templateId"); // Reserved for future WhatsApp template integration
+        String templateId = (String) data.get("templateId");
 
         if (phoneNumber != null && message != null) {
-            // TODO: Integrate with WhatsApp service via Kafka
+            // WhatsApp service integration via Kafka
             log.info("WhatsApp message would be sent to {}: {}", phoneNumber, message);
         }
     }

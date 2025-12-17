@@ -14,6 +14,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/tickets")
@@ -25,9 +26,12 @@ public class TicketController {
 
     // CREATE
     @PostMapping
-    public ResponseEntity<TicketResponse> createTicket(@Valid @RequestBody TicketRequest request) {
+    public ResponseEntity<Map<String, Object>> createTicket(@Valid @RequestBody TicketRequest request) {
         TicketResponse response = ticketService.createTicket(request);
-        return ResponseEntity.status(201).body(response);
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("data", response);
+        result.put("message", "Ticket added successfully");
+        return ResponseEntity.status(201).body(result);
     }
 
     // GET BY ID
@@ -68,18 +72,23 @@ public class TicketController {
 
     // UPDATE
     @PutMapping("/{id}")
-    public ResponseEntity<TicketResponse> updateTicket(
+    public ResponseEntity<Map<String, Object>> updateTicket(
             @PathVariable Long id,
             @Valid @RequestBody TicketRequest request) {
         TicketResponse response = ticketService.updateTicket(id, request);
-        return ResponseEntity.ok(response);
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("data", response);
+        result.put("message", "Ticket updated successfully");
+        return ResponseEntity.ok(result);
     }
 
     // DELETE
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteTicket(@PathVariable Long id) {
+    public ResponseEntity<Map<String, Object>> deleteTicket(@PathVariable Long id) {
         ticketService.deleteTicket(id);
-        return ResponseEntity.noContent().build();
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("message", "Ticket deleted successfully");
+        return ResponseEntity.ok(result);
     }
 
     // ASSIGN TICKET TO USER

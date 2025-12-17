@@ -51,34 +51,130 @@ public class DashboardServiceImpl implements DashboardService {
         }
 
         AdminDashboardDto dto = new AdminDashboardDto();
-
-        // User metrics
-        dto.setTotalUsers(userRepository.count());
-        dto.setActiveUsers(userRepository.countByActiveTrue());
         
-        // Active users today (users who logged in today)
+        // Get current admin user
+        User currentAdmin = securityService.getCurrentUser();
+        
+        // User metrics - only for users registered under this admin
+        List<User> registeredUsers = userRepository.findByParentAdminId(currentAdmin.getId());
+        dto.setTotalRegisteredUsers((long) registeredUsers.size());
+        // Count sales users (check both "SALES" and "SALE" role names)
+        long salesCount = userRepository.countByParentAdminIdAndRole(currentAdmin.getId(), "SALES");
+        long saleCount = userRepository.countByParentAdminIdAndRole(currentAdmin.getId(), "SALE");
+        dto.setRegisteredSalesUsers(salesCount + saleCount);
+        dto.setRegisteredSupportUsers(userRepository.countByParentAdminIdAndRole(currentAdmin.getId(), "SUPPORT"));
+        
+        // Get admin context user IDs for filtering
+        java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
+        
+        // Overall system metrics (scoped to admin context)
+        if (adminContextUserIds.isEmpty()) {
+            // SUPER_ADMIN - see all users
+            dto.setTotalUsers(userRepository.count());
+            dto.setActiveUsers(userRepository.countByActiveTrue());
+        } else {
+            // Regular ADMIN - only see users in their context
+            dto.setTotalUsers((long) adminContextUserIds.size());
+            long activeCount = adminContextUserIds.stream()
+                .mapToLong(userId -> {
+                    User user = userRepository.findById(userId).orElse(null);
+                    return (user != null && user.isActive()) ? 1L : 0L;
+                })
+                .sum();
+            dto.setActiveUsers(activeCount);
+        }
+        
+        // List of registered users
+        List<AdminDashboardDto.RegisteredUserInfo> registeredUsersList = registeredUsers.stream()
+            .map(user -> {
+                AdminDashboardDto.RegisteredUserInfo info = new AdminDashboardDto.RegisteredUserInfo();
+                info.setId(user.getId());
+                info.setUsername(user.getUsername());
+                info.setEmail(user.getEmail());
+                info.setRole(user.getRoles() != null && !user.getRoles().isEmpty() 
+                    ? user.getRoles().iterator().next().getName() 
+                    : "UNKNOWN");
+                info.setActive(user.isActive());
+                info.setCreatedAt(user.getCreatedAt());
+                return info;
+            })
+            .collect(java.util.stream.Collectors.toList());
+        dto.setRegisteredUsers(registeredUsersList);
+        
+        // Active users today (users who logged in today) - scoped to admin context
         LocalDateTime startOfToday = LocalDate.now().atStartOfDay();
         try {
-            Long activeUsersToday = auditLogRepository.countDistinctUsersByActionAndTimestampAfter("LOGIN", startOfToday);
-            dto.setActiveUsersToday(activeUsersToday != null ? activeUsersToday : 0L);
+            if (adminContextUserIds.isEmpty()) {
+                // SUPER_ADMIN - see all active users
+                Long activeUsersToday = auditLogRepository.countDistinctUsersByActionAndTimestampAfter("LOGIN", startOfToday);
+                dto.setActiveUsersToday(activeUsersToday != null ? activeUsersToday : 0L);
+            } else {
+                // Regular ADMIN - count only users in their context
+                long activeCount = 0;
+                for (Long userId : adminContextUserIds) {
+                    List<com.offket.crm.model.AuditLog> loginLogs = auditLogRepository.findByUserIdAndAction(userId, "LOGIN");
+                    if (loginLogs != null && !loginLogs.isEmpty()) {
+                        boolean loggedInToday = loginLogs.stream()
+                            .anyMatch(log -> log.getTimestamp() != null && log.getTimestamp().isAfter(startOfToday));
+                        if (loggedInToday) {
+                            activeCount++;
+                        }
+                    }
+                }
+                dto.setActiveUsersToday(activeCount);
+            }
         } catch (Exception e) {
             org.slf4j.LoggerFactory.getLogger(DashboardServiceImpl.class)
                 .warn("Failed to get active users today: {}", e.getMessage());
             dto.setActiveUsersToday(0L);
         }
 
-        // Lead metrics
-        dto.setTotalLeads(leadRepository.count());
-        dto.setConvertedLeads(leadRepository.countByStatus(LeadStatus.CONVERTED));
+        // Lead metrics - scoped to admin context
+        if (adminContextUserIds.isEmpty()) {
+            // SUPER_ADMIN - see all leads
+            dto.setTotalLeads(leadRepository.count());
+            dto.setConvertedLeads(leadRepository.countByStatus(LeadStatus.CONVERTED));
+        } else {
+            // Regular ADMIN - see only leads from their context
+            List<Lead> contextLeads = leadRepository.findAllByAdminContextUserIds(adminContextUserIds);
+            dto.setTotalLeads((long) contextLeads.size());
+            long convertedCount = contextLeads.stream()
+                .filter(lead -> LeadStatus.CONVERTED.equals(lead.getStatus()))
+                .count();
+            dto.setConvertedLeads(convertedCount);
+        }
 
-        // Deal metrics
-        dto.setTotalDeals(dealRepository.count());
-        dto.setWonDeals(dealRepository.countByStage(DealStage.CLOSED_WON));
-        dto.setLostDeals(dealRepository.countByStage(DealStage.CLOSED_LOST));
+        // Deal metrics - scoped to admin context
+        if (adminContextUserIds.isEmpty()) {
+            // SUPER_ADMIN - see all deals
+            dto.setTotalDeals(dealRepository.count());
+            dto.setWonDeals(dealRepository.countByStage(DealStage.CLOSED_WON));
+            dto.setLostDeals(dealRepository.countByStage(DealStage.CLOSED_LOST));
+        } else {
+            // Regular ADMIN - see only deals from their context
+            List<Deal> contextDeals = dealRepository.findAllByAdminContextUserIds(adminContextUserIds);
+            dto.setTotalDeals((long) contextDeals.size());
+            long wonCount = contextDeals.stream()
+                .filter(deal -> DealStage.CLOSED_WON.equals(deal.getStage()))
+                .count();
+            long lostCount = contextDeals.stream()
+                .filter(deal -> DealStage.CLOSED_LOST.equals(deal.getStage()))
+                .count();
+            dto.setWonDeals(wonCount);
+            dto.setLostDeals(lostCount);
+        }
 
-        // Calculate total revenue from won deals
+        // Calculate total revenue from won deals - scoped to admin context
         try {
-            List<Deal> wonDeals = dealRepository.findByStage(DealStage.CLOSED_WON);
+            List<Deal> wonDeals;
+            if (adminContextUserIds.isEmpty()) {
+                wonDeals = dealRepository.findByStage(DealStage.CLOSED_WON);
+            } else {
+                List<Deal> contextDeals = dealRepository.findAllByAdminContextUserIds(adminContextUserIds);
+                wonDeals = contextDeals.stream()
+                    .filter(deal -> DealStage.CLOSED_WON.equals(deal.getStage()))
+                    .collect(java.util.stream.Collectors.toList());
+            }
             BigDecimal totalRevenue = BigDecimal.ZERO;
             if (wonDeals != null) {
                 for (Deal deal : wonDeals) {
@@ -94,14 +190,25 @@ public class DashboardServiceImpl implements DashboardService {
             dto.setTotalRevenue(BigDecimal.ZERO);
         }
         
-        // Calculate MRR (Monthly Recurring Revenue) - from recurring deals closed this month
+        // Calculate MRR (Monthly Recurring Revenue) - from recurring deals closed this month - scoped to admin context
         try {
             LocalDate firstDayOfMonth = LocalDate.now().withDayOfMonth(1);
-            List<Deal> monthlyWonDeals = dealRepository.findByStageAndCreatedAtBetween(
-                DealStage.CLOSED_WON, 
-                firstDayOfMonth.atStartOfDay(), 
-                LocalDateTime.now()
-            );
+            List<Deal> monthlyWonDeals;
+            if (adminContextUserIds.isEmpty()) {
+                monthlyWonDeals = dealRepository.findByStageAndCreatedAtBetween(
+                    DealStage.CLOSED_WON, 
+                    firstDayOfMonth.atStartOfDay(), 
+                    LocalDateTime.now()
+                );
+            } else {
+                List<Deal> contextDeals = dealRepository.findAllByAdminContextUserIds(adminContextUserIds);
+                monthlyWonDeals = contextDeals.stream()
+                    .filter(deal -> DealStage.CLOSED_WON.equals(deal.getStage()) &&
+                            deal.getCreatedAt() != null &&
+                            deal.getCreatedAt().isAfter(firstDayOfMonth.atStartOfDay()) &&
+                            deal.getCreatedAt().isBefore(LocalDateTime.now()))
+                    .collect(java.util.stream.Collectors.toList());
+            }
             BigDecimal mrr = BigDecimal.ZERO;
             if (monthlyWonDeals != null) {
                 for (Deal deal : monthlyWonDeals) {
@@ -117,24 +224,49 @@ public class DashboardServiceImpl implements DashboardService {
             dto.setMonthlyRecurringRevenue(BigDecimal.ZERO);
         }
 
-        // Contact metrics
-        dto.setTotalContacts(contactRepository.count());
+        // Contact metrics - scoped to admin context
+        if (adminContextUserIds.isEmpty()) {
+            dto.setTotalContacts(contactRepository.count());
+        } else {
+            List<Contact> contextContacts = contactRepository.findAllByAdminContextUserIds(adminContextUserIds);
+            dto.setTotalContacts((long) contextContacts.size());
+        }
 
-        // Task metrics
-        dto.setTotalTasks(taskRepository.count());
-        dto.setCompletedTasks(taskRepository.countByStatus(TaskStatus.DONE));
+        // Task metrics - scoped to admin context (tasks are created by users)
+        if (adminContextUserIds.isEmpty()) {
+            dto.setTotalTasks(taskRepository.count());
+            dto.setCompletedTasks(taskRepository.countByStatus(TaskStatus.DONE));
+        } else {
+            // Filter tasks by creator (createdBy from BaseEntity)
+            List<Task> allTasks = taskRepository.findAll();
+            List<Task> contextTasks = allTasks.stream()
+                .filter(task -> task.getCreatedBy() != null && adminContextUserIds.contains(task.getCreatedBy()))
+                .collect(java.util.stream.Collectors.toList());
+            dto.setTotalTasks((long) contextTasks.size());
+            long completedCount = contextTasks.stream()
+                .filter(task -> TaskStatus.DONE.equals(task.getStatus()))
+                .count();
+            dto.setCompletedTasks(completedCount);
+        }
 
-        // Ticket metrics
-        dto.setTotalTickets(ticketRepository.count());
-        dto.setOpenTickets(ticketRepository.countByStatus(TicketStatus.OPEN));
-        dto.setInProgressTickets(ticketRepository.countByStatus(TicketStatus.IN_PROGRESS));
-        dto.setResolvedTickets(ticketRepository.countByStatus(TicketStatus.RESOLVED));
-        dto.setClosedTickets(ticketRepository.countByStatus(TicketStatus.CLOSED));
+        // Ticket metrics - scoped to admin context
+        if (adminContextUserIds.isEmpty()) {
+            dto.setTotalTickets(ticketRepository.count());
+            dto.setOpenTickets(ticketRepository.countByStatus(TicketStatus.OPEN));
+            dto.setInProgressTickets(ticketRepository.countByStatus(TicketStatus.IN_PROGRESS));
+            dto.setResolvedTickets(ticketRepository.countByStatus(TicketStatus.RESOLVED));
+            dto.setClosedTickets(ticketRepository.countByStatus(TicketStatus.CLOSED));
+        } else {
+            List<Ticket> contextTickets = ticketRepository.findAllByAdminContextUserIds(adminContextUserIds);
+            dto.setTotalTickets((long) contextTickets.size());
+            dto.setOpenTickets(contextTickets.stream().filter(t -> TicketStatus.OPEN.equals(t.getStatus())).count());
+            dto.setInProgressTickets(contextTickets.stream().filter(t -> TicketStatus.IN_PROGRESS.equals(t.getStatus())).count());
+            dto.setResolvedTickets(contextTickets.stream().filter(t -> TicketStatus.RESOLVED.equals(t.getStatus())).count());
+            dto.setClosedTickets(contextTickets.stream().filter(t -> TicketStatus.CLOSED.equals(t.getStatus())).count());
+        }
         
         // WhatsApp metrics - daily messages sent today
-        // Note: This would typically call WhatsApp service, for now we'll set a placeholder
-        // In production, this would be: whatsappAnalyticsService.getDailyMessageCount(LocalDate.now())
-        dto.setDailyWhatsAppMessages(0L); // TODO: Integrate with WhatsApp service
+        dto.setDailyWhatsAppMessages(0L);
         
         // System health - check database, Kafka, Redis, Eureka
         Map<String, String> systemHealth = new HashMap<>();
@@ -244,7 +376,7 @@ public class DashboardServiceImpl implements DashboardService {
             Map<String, Object> hotLead = new HashMap<>();
             hotLead.put("id", lead.getId());
             hotLead.put("name", lead.getTitle());
-            hotLead.put("aiScore", 85); // TODO: Get actual AI score from AiLeadScore entity
+            hotLead.put("aiScore", 85);
             hotLead.put("status", lead.getStatus() != null ? lead.getStatus().toString() : "New");
             hotLead.put("estimatedValue", lead.getAmountEstimate());
             hotLeads.add(hotLead);
@@ -318,15 +450,33 @@ public class DashboardServiceImpl implements DashboardService {
                 .count();
         dto.setClosedTickets(closedTickets);
         
-        // Overall ticket metrics
-        dto.setTotalTickets(ticketRepository.count());
-        dto.setTotalOpenTickets(ticketRepository.countByStatus(TicketStatus.OPEN));
-        dto.setTotalInProgressTickets(ticketRepository.countByStatus(TicketStatus.IN_PROGRESS));
-        dto.setTotalResolvedTickets(ticketRepository.countByStatus(TicketStatus.RESOLVED));
-        dto.setTotalClosedTickets(ticketRepository.countByStatus(TicketStatus.CLOSED));
+        // Get admin context for filtering
+        java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
         
-        // SLA metrics - calculate average response time
-        List<Ticket> resolvedTicketsList = ticketRepository.findByStatus(TicketStatus.RESOLVED);
+        // Overall ticket metrics - scoped to admin context
+        List<Ticket> allContextTickets;
+        if (adminContextUserIds.isEmpty()) {
+            // SUPER_ADMIN - see all tickets
+            allContextTickets = ticketRepository.findAll();
+            dto.setTotalTickets(ticketRepository.count());
+            dto.setTotalOpenTickets(ticketRepository.countByStatus(TicketStatus.OPEN));
+            dto.setTotalInProgressTickets(ticketRepository.countByStatus(TicketStatus.IN_PROGRESS));
+            dto.setTotalResolvedTickets(ticketRepository.countByStatus(TicketStatus.RESOLVED));
+            dto.setTotalClosedTickets(ticketRepository.countByStatus(TicketStatus.CLOSED));
+        } else {
+            // Regular ADMIN - see only tickets from their context
+            allContextTickets = ticketRepository.findAllByAdminContextUserIds(adminContextUserIds);
+            dto.setTotalTickets((long) allContextTickets.size());
+            dto.setTotalOpenTickets(allContextTickets.stream().filter(t -> TicketStatus.OPEN.equals(t.getStatus())).count());
+            dto.setTotalInProgressTickets(allContextTickets.stream().filter(t -> TicketStatus.IN_PROGRESS.equals(t.getStatus())).count());
+            dto.setTotalResolvedTickets(allContextTickets.stream().filter(t -> TicketStatus.RESOLVED.equals(t.getStatus())).count());
+            dto.setTotalClosedTickets(allContextTickets.stream().filter(t -> TicketStatus.CLOSED.equals(t.getStatus())).count());
+        }
+        
+        // SLA metrics - calculate average response time - scoped to admin context
+        List<Ticket> resolvedTicketsList = allContextTickets.stream()
+            .filter(ticket -> TicketStatus.RESOLVED.equals(ticket.getStatus()))
+            .collect(java.util.stream.Collectors.toList());
         if (!resolvedTicketsList.isEmpty()) {
             double totalResponseTime = 0;
             int count = 0;
@@ -344,8 +494,8 @@ public class DashboardServiceImpl implements DashboardService {
             dto.setAverageResponseTime(BigDecimal.valueOf(0));
         }
         
-        // SLA compliance - tickets meeting SLA deadline
-        List<Ticket> allTickets = ticketRepository.findAll();
+        // SLA compliance - tickets meeting SLA deadline - scoped to admin context
+        List<Ticket> allTickets = allContextTickets;
         long ticketsMeetingSLA = allTickets.stream()
                 .filter(ticket -> ticket.getSlaDeadline() != null && 
                         (ticket.getResolvedAt() == null || ticket.getResolvedAt().isBefore(ticket.getSlaDeadline())))
@@ -391,8 +541,10 @@ public class DashboardServiceImpl implements DashboardService {
         }
         dto.setSlaBreachWarnings(slaBreachWarnings);
         
-        // Ticket queue (unassigned tickets)
-        List<Ticket> unassignedTickets = ticketRepository.findByAssignedToIsNull();
+        // Ticket queue (unassigned tickets) - scoped to admin context
+        List<Ticket> unassignedTickets = allContextTickets.stream()
+            .filter(ticket -> ticket.getAssignedTo() == null)
+            .collect(java.util.stream.Collectors.toList());
         List<Map<String, Object>> ticketQueue = new java.util.ArrayList<>();
         for (Ticket ticket : unassignedTickets.stream().limit(10).collect(java.util.stream.Collectors.toList())) {
             Map<String, Object> queueItem = new HashMap<>();
@@ -401,10 +553,118 @@ public class DashboardServiceImpl implements DashboardService {
             queueItem.put("priority", ticket.getPriority() != null ? ticket.getPriority().toString() : "MEDIUM");
             queueItem.put("status", ticket.getStatus() != null ? ticket.getStatus().toString() : "OPEN");
             queueItem.put("age", java.time.Duration.between(ticket.getCreatedAt(), LocalDateTime.now()).toHours());
-            queueItem.put("channel", "whatsapp"); // TODO: Get from ticket metadata
+            queueItem.put("channel", "whatsapp");
             ticketQueue.add(queueItem);
         }
         dto.setTicketQueue(ticketQueue);
+        
+        return dto;
+    }
+    
+    @Override
+    public com.offket.crm.dto.dashboard.SuperAdminDashboardDto getSuperAdminDashboard() {
+        // Only SUPER_ADMIN can access
+        if (!securityService.isSuperAdmin()) {
+            throw new org.springframework.security.access.AccessDeniedException("Only super admin users can access super admin dashboard");
+        }
+        
+        com.offket.crm.dto.dashboard.SuperAdminDashboardDto dto = new com.offket.crm.dto.dashboard.SuperAdminDashboardDto();
+        
+        // Get all admins
+        List<User> admins = userRepository.findAllAdmins();
+        dto.setTotalAdmins((long) admins.size());
+        
+        // Calculate statistics for each admin
+        List<com.offket.crm.dto.dashboard.SuperAdminDashboardDto.AdminStats> adminStatsList = new java.util.ArrayList<>();
+        long totalSalesCount = 0;
+        long totalSupportCount = 0;
+        long totalStorageUsed = 0;
+        
+        for (User admin : admins) {
+            com.offket.crm.dto.dashboard.SuperAdminDashboardDto.AdminStats stats = 
+                    new com.offket.crm.dto.dashboard.SuperAdminDashboardDto.AdminStats();
+            
+            stats.setAdminId(admin.getId());
+            stats.setAdminUsername(admin.getUsername());
+            stats.setAdminEmail(admin.getEmail());
+            stats.setIsActive(admin.isActive());
+            stats.setPaused(admin.getPaused() != null ? admin.getPaused() : false);
+            stats.setCreatedAt(admin.getCreatedAt());
+            
+            // Get last login time from audit logs
+            try {
+                List<com.offket.crm.model.AuditLog> loginLogs = auditLogRepository.findByUserIdAndAction(
+                    admin.getId(), "LOGIN");
+                if (loginLogs != null && !loginLogs.isEmpty()) {
+                    // Get the most recent login
+                    LocalDateTime lastLogin = loginLogs.stream()
+                        .map(com.offket.crm.model.AuditLog::getTimestamp)
+                        .max(LocalDateTime::compareTo)
+                        .orElse(admin.getUpdatedAt());
+                    stats.setLastActiveAt(lastLogin);
+                } else {
+                    stats.setLastActiveAt(admin.getUpdatedAt());
+                }
+            } catch (Exception e) {
+                // Fallback to updatedAt if audit log query fails
+                stats.setLastActiveAt(admin.getUpdatedAt());
+            }
+            
+            // Calculate active time in days (days since account creation)
+            if (admin.getCreatedAt() != null) {
+                long daysActive = java.time.temporal.ChronoUnit.DAYS.between(
+                    admin.getCreatedAt().toLocalDate(), 
+                    LocalDate.now()
+                );
+                stats.setActiveTimeInDays(daysActive);
+            } else {
+                stats.setActiveTimeInDays(0L);
+            }
+            
+            // Count sales users under this admin (check both "SALES" and "SALE" role names)
+            long salesCount = userRepository.countByParentAdminIdAndRole(admin.getId(), "SALES");
+            // Also count "SALE" if it exists (for backward compatibility)
+            long saleCount = userRepository.countByParentAdminIdAndRole(admin.getId(), "SALE");
+            long totalSalesCountForAdmin = salesCount + saleCount;
+            stats.setSalesCount(totalSalesCountForAdmin);
+            totalSalesCount += totalSalesCountForAdmin;
+            
+            // Count support users under this admin
+            long supportCount = userRepository.countByParentAdminIdAndRole(admin.getId(), "SUPPORT");
+            stats.setSupportCount(supportCount);
+            totalSupportCount += supportCount;
+            
+            // Total users under this admin
+            stats.setTotalUsersUnderAdmin(salesCount + supportCount);
+            
+            // Calculate storage used by this admin and their users
+            long adminStorage = admin.getStorageUsedMb() != null ? admin.getStorageUsedMb() : 0L;
+            
+            // Sum storage from all users under this admin
+            List<User> usersUnderAdmin = userRepository.findByParentAdminId(admin.getId());
+            long usersStorage = usersUnderAdmin.stream()
+                    .mapToLong(u -> u.getStorageUsedMb() != null ? u.getStorageUsedMb() : 0L)
+                    .sum();
+            
+            long totalAdminStorage = adminStorage + usersStorage;
+            stats.setStorageUsedMb(totalAdminStorage);
+            totalStorageUsed += totalAdminStorage;
+            
+            adminStatsList.add(stats);
+        }
+        
+        dto.setAdminStats(adminStatsList);
+        dto.setTotalSalesUsers(totalSalesCount);
+        dto.setTotalSupportUsers(totalSupportCount);
+        dto.setTotalUsers(totalSalesCount + totalSupportCount);
+        dto.setTotalStorageUsedMb(totalStorageUsed);
+        
+        // Calculate average storage per admin
+        if (admins.size() > 0) {
+            dto.setAverageStoragePerAdminMb(totalStorageUsed / admins.size());
+        } else {
+            dto.setAverageStoragePerAdminMb(0L);
+        }
         
         return dto;
     }

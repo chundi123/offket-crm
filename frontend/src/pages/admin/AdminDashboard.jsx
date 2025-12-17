@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import { fetchAdminDashboard } from '../../store/slices/dashboardSlice'
 import { createLead } from '../../store/slices/leadSlice'
 import { createDeal } from '../../store/slices/dealSlice'
@@ -19,6 +19,7 @@ import {
   ArrowRightIcon,
   ChatBubbleLeftRightIcon,
   ServerIcon,
+  UserIcon,
   CheckCircleIcon,
   ExclamationTriangleIcon,
   PlusIcon,
@@ -27,7 +28,6 @@ import {
   QueueListIcon,
   CreditCardIcon,
   ClockIcon,
-  UserIcon,
   PhoneIcon,
   EnvelopeIcon,
   CalendarIcon,
@@ -42,8 +42,26 @@ import {
 const AdminDashboard = () => {
   const dispatch = useDispatch()
   const navigate = useNavigate()
+  const location = useLocation()
   const { data, loading, error } = useSelector(state => state.dashboard)
+  const { user } = useSelector(state => state.auth)
+  
+  // Debug: Log user to see what we have
+  useEffect(() => {
+    console.log('Admin Dashboard - Current user:', user);
+    console.log('Admin Dashboard - User username:', user?.username);
+  }, [user])
   const [activeTab, setActiveTab] = useState('overview')
+  const [showWelcomeBanner, setShowWelcomeBanner] = useState(false)
+  
+  // Check if user just registered (from location state or check if username should be shown)
+  useEffect(() => {
+    if (location.state?.showUsername || location.state?.username) {
+      setShowWelcomeBanner(true)
+      // Clear the state after showing
+      navigate(location.pathname, { replace: true, state: {} })
+    }
+  }, [location.state, navigate])
 
   useEffect(() => {
     dispatch(fetchAdminDashboard())
@@ -76,14 +94,14 @@ const AdminDashboard = () => {
   // 6 KPI Cards
   const stats = [
     {
-      title: 'Total Users',
-      value: adminData.totalUsers || 0,
-      change: 12,
-      trend: 'up',
+      title: 'Registered Users',
+      value: adminData.totalRegisteredUsers || 0,
+      change: 0,
+      trend: 'neutral',
       icon: UserGroupIcon,
       iconColor: 'blue',
-      description: `${adminData.activeUsers || 0} active`,
-      subtitle: `${adminData.activeUsersToday || 0} logged in today`
+      description: `${adminData.registeredSalesUsers || 0} sales, ${adminData.registeredSupportUsers || 0} support`,
+      subtitle: 'Users registered under you'
     },
     {
       title: 'Total Leads',
@@ -277,9 +295,84 @@ const AdminDashboard = () => {
     { id: 3, subject: 'Billing Question', requester: 'Mike Davis', priority: 'Low', status: 'Resolved', date: '1 day ago' }
   ]
 
+  // Get username from location state or auth user
+  const displayUsername = location.state?.username || user?.username
+
   return (
     <Layout>
       <div className="px-4 md:px-6 py-6 bg-gray-50 dark:bg-gray-900 min-h-screen">
+        {/* Welcome Banner for New Admin Registration */}
+        {showWelcomeBanner && displayUsername && (
+          <div className="mb-6 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-lg shadow-lg p-6 text-white">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-4">
+                <div className="bg-white/20 rounded-full p-3">
+                  <CheckCircleIcon className="w-8 h-8" />
+                </div>
+                <div>
+                  <h2 className="text-2xl font-bold mb-1">Welcome, {displayUsername}!</h2>
+                  <p className="text-blue-100">
+                    Your registration is complete. Share your username <strong className="text-white font-mono bg-white/20 px-2 py-1 rounded">{displayUsername}</strong> with your sales and support team members so they can register under your account.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowWelcomeBanner(false)}
+                className="text-white hover:text-blue-100 transition-colors"
+                aria-label="Close banner"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        )}
+        
+        {/* Admin Username Display - Always Visible for Admins */}
+        {user && (user.roles?.includes('ADMIN') || user.roles?.includes('ROLE_ADMIN')) && (
+          <div className="mb-6 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <UserIcon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                <div>
+                  <p className="text-sm font-medium text-blue-900 dark:text-blue-200">
+                    Your Admin Username
+                  </p>
+                  <p className="text-xs text-blue-700 dark:text-blue-300 mt-1">
+                    Share this username with SALES and SUPPORT users so they can register under your account
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <div className="bg-white dark:bg-gray-800 px-4 py-2 rounded-lg border border-blue-300 dark:border-blue-700">
+                  <code className="text-lg font-mono font-bold text-blue-900 dark:text-blue-100">
+                    {user.username || user.email?.split('@')[0] || 'Loading...'}
+                  </code>
+                </div>
+                <button
+                  onClick={() => {
+                    const usernameToCopy = user.username || user.email?.split('@')[0] || '';
+                    if (usernameToCopy) {
+                      navigator.clipboard.writeText(usernameToCopy);
+                      alert(`Username "${usernameToCopy}" copied to clipboard!`);
+                    } else {
+                      alert('Username not available yet. Please refresh the page.');
+                    }
+                  }}
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
+                  title="Copy username"
+                >
+                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                  </svg>
+                  Copy
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Header */}
         <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -777,6 +870,85 @@ const AdminDashboard = () => {
               Create New Ticket
             </button>
           </div>
+        </div>
+
+        {/* Registered Users Section */}
+        <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm border border-gray-200 dark:border-gray-700 p-6 mb-8">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white flex items-center gap-2">
+              <UserGroupIcon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+              Registered Users Under You
+            </h3>
+            <div className="text-sm text-gray-600 dark:text-gray-400">
+              Total: {adminData.totalRegisteredUsers || 0} users
+            </div>
+          </div>
+          {adminData.registeredUsers && adminData.registeredUsers.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
+                <thead className="bg-gray-50 dark:bg-gray-900">
+                  <tr>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Username
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Email
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Role
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Status
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Registered
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="bg-white dark:bg-gray-800 divide-y divide-gray-200 dark:divide-gray-700">
+                  {adminData.registeredUsers.map((user) => (
+                    <tr key={user.id} className="hover:bg-gray-50 dark:hover:bg-gray-700">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900 dark:text-white">
+                        {user.username}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                        {user.email}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                          user.role === 'SALE' || user.role === 'SALES'
+                            ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
+                            : 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400'
+                        }`}>
+                          {user.role}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap">
+                        <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                          user.active
+                            ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
+                            : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
+                        }`}>
+                          {user.active ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
+                        {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="text-center py-8">
+              <UserGroupIcon className="mx-auto h-12 w-12 text-gray-400" />
+              <h3 className="mt-2 text-sm font-medium text-gray-900 dark:text-white">No registered users</h3>
+              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                Users who register using your username will appear here.
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </Layout>

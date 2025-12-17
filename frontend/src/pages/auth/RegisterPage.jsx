@@ -20,17 +20,9 @@ import {
 import Toast from '../../components/ui/Toast';
 import TermsAndConditionsModal from '../../components/modals/TermsAndConditionsModal';
 import PrivacyPolicyModal from '../../components/modals/PrivacyPolicyModal';
-import EmailVerificationModal from '../../components/modals/EmailVerificationModal';
-import authApi from '../../api/authApi';
 
 // Validation schema
 const schema = yup.object({
-  username: yup
-    .string()
-    .min(3, 'Username must be at least 3 characters')
-    .max(20, 'Username must not exceed 20 characters')
-    .matches(/^[a-zA-Z0-9_]+$/, 'Username can only contain letters, numbers, and underscores')
-    .required('Username is required'),
   email: yup
     .string()
     .email('Please enter a valid email address')
@@ -48,6 +40,11 @@ const schema = yup.object({
     .oneOf([yup.ref('password'), null], 'Passwords must match')
     .required('Please confirm your password'),
   role: yup.string().required('Role is required'),
+  adminUsername: yup.string().when('role', {
+    is: (role) => role !== 'ADMIN',
+    then: (schema) => schema.required('Admin username is required for SALES and SUPPORT'),
+    otherwise: (schema) => schema.optional()
+  }),
   agreeToTerms: yup
     .boolean()
     .oneOf([true], 'You must agree to the terms and conditions')
@@ -63,10 +60,6 @@ const RegisterPage = () => {
   const [successMessage, setSuccessMessage] = useState('');
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [showPrivacyModal, setShowPrivacyModal] = useState(false);
-  const [showVerificationModal, setShowVerificationModal] = useState(false);
-  const [registrationData, setRegistrationData] = useState(null);
-  const [verificationLoading, setVerificationLoading] = useState(false);
-  const [verificationError, setVerificationError] = useState(null);
 
   const {
     register,
@@ -120,51 +113,66 @@ const RegisterPage = () => {
     try {
       const { confirmPassword, agreeToTerms, ...userData } = data;
       
-      setVerificationLoading(true);
-      setVerificationError(null);
+      // Prepare registration data - remove empty adminUsername for ADMIN
+      const registerData = { ...userData };
       
-      try {
-        await authApi.sendVerificationCode({ email: userData.email });
-        setRegistrationData(userData);
-        setShowVerificationModal(true);
-      } catch (err) {
-        setVerificationError(err?.response?.data?.message || 'Failed to send verification code. Please try again.');
-        console.error('Verification code error:', err);
-      } finally {
-        setVerificationLoading(false);
+      // Remove adminUsername if role is ADMIN (not needed)
+      if (registerData.role === 'ADMIN') {
+        delete registerData.adminUsername;
       }
-    } catch (err) {
-      console.error('Registration error:', err);
-    }
-  };
-
-  const handleVerifyCode = async (code) => {
-    if (!registrationData) return;
-    
-    setVerificationLoading(true);
-    setVerificationError(null);
-    
-    try {
-      const verifyResponse = await authApi.verifyCode({ 
-        email: registrationData.email, 
-        code 
-      });
       
-      if (verifyResponse.data.verified) {
-        const result = await dispatch(registerUser(registrationData)).unwrap();
-        setShowVerificationModal(false);
+      // Don't send username - backend generates it automatically
+      delete registerData.username;
+      
+      // Register user directly without email verification
+      const result = await dispatch(registerUser(registerData)).unwrap();
+      
+      // Show success message
+      setSuccessMessage('Registered successfully!');
+      setShowSuccessToast(true);
+      
+      // Get user roles from result
+      const userRoles = result.roles || [];
+      const primaryRole = Array.isArray(userRoles) && userRoles.length > 0 
+        ? userRoles[0].toUpperCase() 
+        : null;
+      
+      // Redirect based on role
+      if (primaryRole === 'ADMIN' || primaryRole === 'SUPER_ADMIN') {
+        // ADMIN: Redirect to admin dashboard with username
+        navigate('/admin/dashboard', { 
+          state: { 
+            message: `Welcome ${result.username || result.email}! Your registration is complete.`,
+            username: result.username,
+            showUsername: true
+          } 
+        });
+      } else if (primaryRole === 'SALE' || primaryRole === 'SALES') {
+        // SALES: Redirect to sales dashboard
+        navigate('/dashboard/sales', { 
+          state: { 
+            message: 'Registration successful! Welcome to your sales dashboard.'
+          } 
+        });
+      } else if (primaryRole === 'SUPPORT') {
+        // SUPPORT: Redirect to support dashboard
+        navigate('/dashboard/support', { 
+          state: { 
+            message: 'Registration successful! Welcome to your support dashboard.'
+          } 
+        });
+      } else {
+        // Default: Redirect to login
         navigate('/login', { 
           state: { 
             message: 'Registration successful! Please sign in.',
-            registeredEmail: registrationData.email 
+            registeredEmail: registerData.email 
           } 
         });
       }
     } catch (err) {
-      setVerificationError(err?.response?.data?.message || 'Invalid verification code. Please try again.');
-      console.error('Verification error:', err);
-    } finally {
-      setVerificationLoading(false);
+      console.error('Registration error:', err);
+      // Error is handled by Redux state
     }
   };
 
@@ -291,29 +299,6 @@ const RegisterPage = () => {
                 </div>
               )}
 
-              {/* Username Input */}
-              <div>
-                <label htmlFor="username" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
-                  Username
-                </label>
-                <div className="relative">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                    <UserIcon className="h-5 w-5 text-gray-400" />
-                  </div>
-                  <input
-                    id="username"
-                    type="text"
-                    {...register('username')}
-                    className="block w-full pl-10 pr-3 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
-                    placeholder="johndoe"
-                    autoComplete="username"
-                  />
-                </div>
-                {errors.username && (
-                  <p className="mt-1 text-sm text-red-600 dark:text-red-400">{errors.username.message}</p>
-                )}
-              </div>
-
               {/* Email Input */}
               <div>
                 <label htmlFor="email" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
@@ -343,7 +328,31 @@ const RegisterPage = () => {
                   <BriefcaseIcon className="h-5 w-5 inline mr-1" />
                   Select Your Role
                 </label>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-3">
+                  <label className={`relative flex flex-col p-4 border-2 rounded-lg cursor-pointer transition-all ${
+                    selectedRole === ROLES.ADMIN 
+                      ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' 
+                      : 'border-gray-300 dark:border-gray-600 hover:border-blue-300 dark:hover:border-blue-600'
+                  }`}>
+                    <input
+                      type="radio"
+                      value={ROLES.ADMIN}
+                      {...register('role')}
+                      className="sr-only"
+                    />
+                    <div className="flex items-center mb-2">
+                      <div className={`w-4 h-4 rounded-full border-2 mr-2 flex items-center justify-center ${
+                        selectedRole === ROLES.ADMIN ? 'border-blue-500' : 'border-gray-300 dark:border-gray-600'
+                      }`}>
+                        {selectedRole === ROLES.ADMIN && (
+                          <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                        )}
+                      </div>
+                      <span className="font-semibold text-gray-900 dark:text-white">Admin</span>
+                    </div>
+                    <span className="text-xs text-gray-600 dark:text-gray-400 ml-6">Manage team & business</span>
+                  </label>
+                  
                   <label className={`relative flex flex-col p-4 border-2 rounded-lg cursor-pointer transition-all ${
                     selectedRole === ROLES.SALES 
                       ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' 
@@ -395,6 +404,41 @@ const RegisterPage = () => {
                 {errors.role && (
                   <p className="mt-2 text-sm text-red-600 dark:text-red-400">{errors.role.message}</p>
                 )}
+              </div>
+
+              {/* Admin Username Input (Required only for SALES/SUPPORT, optional for ADMIN) */}
+              {selectedRole !== ROLES.ADMIN && (
+              <div>
+                <label htmlFor="adminUsername" className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-2">
+                  Admin Username <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                    <UserIcon className="h-5 w-5 text-gray-400" />
+                  </div>
+                  <input
+                    id="adminUsername"
+                    type="text"
+                    {...register('adminUsername')}
+                    className="block w-full pl-10 pr-3 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+                    placeholder="Enter your admin's username (e.g., cm)"
+                    autoComplete="off"
+                  />
+                </div>
+                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                  Enter the username of your admin. Your account will be linked to that admin.
+                </p>
+                {errors.adminUsername && (
+                  <p className="mt-1 text-sm text-red-600 dark:text-red-400">{errors.adminUsername.message}</p>
+                )}
+              </div>
+              )}
+              
+              {/* Info: Username will be auto-generated */}
+              <div className="rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 p-3">
+                <p className="text-xs text-blue-800 dark:text-blue-200">
+                  <strong>Note:</strong> Your username will be automatically generated based on your email address.
+                </p>
               </div>
 
               {/* Password Input */}
@@ -503,13 +547,13 @@ const RegisterPage = () => {
               {/* Submit Button */}
               <button
                 type="submit"
-                disabled={loading || verificationLoading}
+                disabled={loading}
                 className="w-full flex justify-center items-center py-3.5 px-4 border border-transparent rounded-lg shadow-sm text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98]"
               >
-                {loading || verificationLoading ? (
+                {loading ? (
                   <>
                     <ButtonLoader className="mr-2" />
-                    {verificationLoading ? 'Sending verification code...' : 'Creating account...'}
+                    Creating account...
                   </>
                 ) : (
                   <>
@@ -518,15 +562,6 @@ const RegisterPage = () => {
                   </>
                 )}
               </button>
-
-              {/* Verification Error */}
-              {verificationError && (
-                <div className="rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 p-4">
-                  <p className="text-sm font-medium text-red-800 dark:text-red-200">
-                    {verificationError}
-                  </p>
-                </div>
-              )}
             </form>
 
             {/* OAuth Section */}
@@ -608,17 +643,6 @@ const RegisterPage = () => {
       <PrivacyPolicyModal
         isOpen={showPrivacyModal}
         onClose={() => setShowPrivacyModal(false)}
-      />
-      <EmailVerificationModal
-        isOpen={showVerificationModal}
-        onClose={() => {
-          setShowVerificationModal(false);
-          setRegistrationData(null);
-        }}
-        email={registrationData?.email}
-        onVerify={handleVerifyCode}
-        loading={verificationLoading}
-        error={verificationError}
       />
     </div>
   );

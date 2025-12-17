@@ -19,4 +19,14 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     
     @Query("SELECT n FROM Notification n WHERE n.user.id = :userId AND n.status = :status")
     List<Notification> findByUserIdAndStatus(@Param("userId") Long userId, @Param("status") NotificationStatus status);
+    
+    @Query("SELECT n FROM Notification n WHERE n.user.id = :userId AND n.status = :status")
+    Page<Notification> findByUserIdAndStatus(@Param("userId") Long userId, @Param("status") NotificationStatus status, Pageable pageable);
+    
+    // Admin context filtering methods
+    @Query("SELECT n FROM Notification n WHERE n.user.id IN :userIds ORDER BY n.createdAt DESC")
+    Page<Notification> findByAdminContextUserIds(@Param("userIds") java.util.List<Long> userIds, Pageable pageable);
+    
+    @Query("SELECT n FROM Notification n WHERE n.user.id IN :userIds AND n.status = :status ORDER BY n.createdAt DESC")
+    Page<Notification> findByAdminContextUserIdsAndStatus(@Param("userIds") java.util.List<Long> userIds, @Param("status") NotificationStatus status, Pageable pageable);
 }

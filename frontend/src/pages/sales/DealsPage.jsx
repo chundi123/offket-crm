@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchDeals, createDeal, updateDeal, deleteDeal } from '../../store/slices/dealSlice';
 import { canPerformOperation } from '../../utils/permissions';
 import Layout from '../../components/layout/Layout';
+import axiosInstance from '../../api/axiosInstance';
 import Button from '../../components/ui/Button';
 import SearchBar from '../../components/ui/SearchBar';
 import DataTable from '../../components/ui/DataTable';
@@ -67,6 +68,8 @@ const DealsPage = () => {
   const [showStageChangeModal, setShowStageChangeModal] = useState(false);
   const [dealToChangeStage, setDealToChangeStage] = useState(null);
   const [newStage, setNewStage] = useState('');
+  const [salesUsers, setSalesUsers] = useState([]);
+  const [loadingSalesUsers, setLoadingSalesUsers] = useState(false);
 
   const { register, handleSubmit, formState: { errors }, reset, setValue } = useForm();
 
@@ -88,6 +91,25 @@ const DealsPage = () => {
     }, 300);
     return () => clearTimeout(timer);
   }, [searchTerm]);
+
+  // Fetch sales users for assign dropdown (admin only)
+  useEffect(() => {
+    if (isAdmin) {
+      const fetchSalesUsers = async () => {
+        setLoadingSalesUsers(true);
+        try {
+          const response = await axiosInstance.get('/users/by-role/SALES');
+          setSalesUsers(response.data || []);
+        } catch (error) {
+          console.error('Failed to fetch sales users:', error);
+          setSalesUsers([]);
+        } finally {
+          setLoadingSalesUsers(false);
+        }
+      };
+      fetchSalesUsers();
+    }
+  }, [isAdmin]);
 
   useEffect(() => {
     dispatch(
@@ -136,6 +158,7 @@ const DealsPage = () => {
     setValue('expectedCloseDate', deal.expectedCloseDate ? deal.expectedCloseDate.split('T')[0] : '');
     setValue('stage', deal.stage || 'Prospecting');
     setValue('probability', deal.probability || 0);
+    setValue('ownerId', deal.owner?.id || deal.ownerId || '');
     setShowEditModal(true);
   };
 
@@ -830,6 +853,29 @@ const DealsPage = () => {
                   min="0"
                   max="100"
                 />
+                {/* Assign to Sales Person (Admin only) */}
+                {isAdmin && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      Assign To (Sales Person)
+                    </label>
+                    <select
+                      {...register('ownerId')}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                      disabled={loadingSalesUsers}
+                    >
+                      <option value="">Unassigned</option>
+                      {salesUsers.map((salesUser) => (
+                        <option key={salesUser.id} value={salesUser.id}>
+                          {salesUser.username} ({salesUser.email})
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      Admin can reassign deals to any sales person
+                    </p>
+                  </div>
+                )}
               </div>
               <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200 dark:border-gray-700">
                 <Button

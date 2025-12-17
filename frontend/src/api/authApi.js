@@ -93,7 +93,14 @@ const authApi = {
 
   resetPassword: async (email, code, newPassword) => {
     try {
-      const response = await axiosInstance.post('/auth/reset-password', { email, code, newPassword })
+      // Ensure all values are strings
+      const requestBody = {
+        email: String(email),
+        code: String(code),
+        newPassword: String(newPassword)
+      };
+      console.log('Sending reset password request:', { ...requestBody, newPassword: '***' });
+      const response = await axiosInstance.post('/auth/reset-password', requestBody)
       return response
     } catch (error) {
       console.error('Reset Password API Error:', error)

@@ -12,9 +12,12 @@ import com.offket.crm.repository.LeadRepository;
 import com.offket.crm.repository.UserRepository;
 import com.offket.crm.repository.DealRepository;
 import com.offket.crm.service.AiLeadScoringService;
+import com.offket.crm.service.AiDealProbabilityService;
 import com.offket.crm.service.LeadService;
 import com.offket.crm.service.NotificationService;
 import com.offket.crm.service.SecurityService;
+import com.offket.crm.service.AuditLogService;
+import com.offket.crm.util.AuditLogHelper;
 import jakarta.persistence.EntityNotFoundException;
 
 import com.offket.crm.exception.ResourceNotFoundException;
@@ -35,6 +38,8 @@ public class LeadServiceImpl implements LeadService {
     private final NotificationService notificationService;
     private final SecurityService securityService;
     private final AiLeadScoringService aiLeadScoringService;
+    private final AiDealProbabilityService aiDealProbabilityService;
+    private final AuditLogService auditLogService;
 
     public LeadServiceImpl(LeadRepository leadRepository,
                            AiLeadScoreRepository aiLeadScoreRepository,
@@ -42,7 +47,9 @@ public class LeadServiceImpl implements LeadService {
                            DealRepository dealRepository,
                            NotificationService notificationService,
                            SecurityService securityService,
-                           AiLeadScoringService aiLeadScoringService) {
+                           AiLeadScoringService aiLeadScoringService,
+                           AiDealProbabilityService aiDealProbabilityService,
+                           AuditLogService auditLogService) {
         this.leadRepository = leadRepository;
         this.aiLeadScoreRepository = aiLeadScoreRepository;
         this.userRepository = userRepository;
@@ -50,6 +57,8 @@ public class LeadServiceImpl implements LeadService {
         this.notificationService = notificationService;
         this.securityService = securityService;
         this.aiLeadScoringService = aiLeadScoringService;
+        this.aiDealProbabilityService = aiDealProbabilityService;
+        this.auditLogService = auditLogService;
     }
 
     @Override
@@ -64,15 +73,22 @@ public class LeadServiceImpl implements LeadService {
 
         try {
             if (securityService.isAdmin(currentUser)) {
-                // Admin can see all leads - @EntityGraph will eagerly load relations
-                leads = leadRepository.findAll(pageable);
+                // Admin can see all leads in their admin context
+                java.util.List<Long> adminContextUserIds = securityService.getAdminContextUserIds();
+                if (adminContextUserIds.isEmpty()) {
+                    // SUPER_ADMIN - can see all leads
+                    leads = leadRepository.findAll(pageable);
+                } else {
+                    // Regular ADMIN - see only leads from their admin context
+                    leads = leadRepository.findByAdminContextUserIds(adminContextUserIds, pageable);
+                }
             } else if (securityService.isSales(currentUser)) {
-                // Sales can see their own leads (created or assigned) - @EntityGraph will eagerly load relations
+                // Sales can ONLY see leads they created
                 Long userId = currentUser.getId();
                 if (userId == null) {
                     throw new IllegalStateException("User ID is null");
                 }
-                leads = leadRepository.findByLeadCreatorIdOrAssignedToId(userId, pageable);
+                leads = leadRepository.findByLeadCreatorId(userId, pageable);
             } else {
                 // Support has no access to leads
                 throw new AccessDeniedException("Support users cannot access leads");
@@ -147,6 +163,12 @@ public class LeadServiceImpl implements LeadService {
         if (leadRequest.getAssignedToId() != null && securityService.isAdmin(currentUser)) {
             User assignee = userRepository.findById(leadRequest.getAssignedToId())
                     .orElseThrow(() -> new EntityNotFoundException("User not found: " + leadRequest.getAssignedToId()));
+            
+            // Validate that assignee is in admin's context
+            if (!securityService.canAccessAdminContext(assignee.getId())) {
+                throw new AccessDeniedException("Cannot assign lead to user outside your admin context");
+            }
+            
             lead.setAssignedTo(assignee);
         } else {
             // Otherwise assign to creator
@@ -154,6 +176,9 @@ public class LeadServiceImpl implements LeadService {
         }
         
         Lead saved = leadRepository.save(lead);
+        
+        // Log audit trail
+        AuditLogHelper.logCreate("LEAD", saved.getId(), saved, auditLogService, securityService);
         
         // Calculate AI score for the new lead
         aiLeadScoringService.updateLeadScore(saved);
@@ -164,6 +189,17 @@ public class LeadServiceImpl implements LeadService {
                     saved.getAssignedTo().getId(),
                     saved.getId(),
                     saved.getTitle()
+            );
+        }
+        
+        // Notify all admins if created by sales/support (not admin)
+        if (!securityService.isAdmin(currentUser)) {
+            String creatorName = currentUser.getUsername() != null ? currentUser.getUsername() : currentUser.getEmail();
+            notificationService.notifyAdmins(
+                "New Lead Created",
+                creatorName + " created a new lead: " + saved.getTitle(),
+                "LEAD",
+                saved.getId()
             );
         }
         
@@ -196,21 +232,44 @@ public class LeadServiceImpl implements LeadService {
         }
         lead.setAmountEstimate(leadRequest.getAmountEstimate());
         
+        // Store old assignee ID before potential reassignment
+        Long oldAssigneeId = lead.getAssignedTo() != null ? lead.getAssignedTo().getId() : null;
+        
+        // Store old lead state for audit logging
+        Lead oldLead = new Lead();
+        oldLead.setId(lead.getId());
+        oldLead.setTitle(lead.getTitle());
+        oldLead.setSource(lead.getSource());
+        oldLead.setAmountEstimate(lead.getAmountEstimate());
+        oldLead.setStatus(lead.getStatus());
+        if (lead.getAssignedTo() != null) {
+            oldLead.setAssignedTo(lead.getAssignedTo());
+        }
+        
         // Only admin can re-assign leads
         if (leadRequest.getAssignedToId() != null && securityService.isAdmin(currentUser)) {
             User assignee = userRepository.findById(leadRequest.getAssignedToId())
                     .orElseThrow(() -> new EntityNotFoundException("User not found: " + leadRequest.getAssignedToId()));
+            
+            // Validate that assignee is in admin's context
+            if (!securityService.canAccessAdminContext(assignee.getId())) {
+                throw new AccessDeniedException("Cannot assign lead to user outside your admin context");
+            }
+            
             lead.setAssignedTo(assignee);
         }
         
         Lead saved = leadRepository.save(lead);
+        
+        // Log audit trail
+        AuditLogHelper.logUpdate("LEAD", saved.getId(), oldLead, saved, auditLogService, securityService);
         
         // Recalculate AI score after update
         aiLeadScoringService.updateLeadScore(saved);
 
         // Notify assigned user if changed
         if (saved.getAssignedTo() != null && saved.getAssignedTo().getId() != null &&
-            (lead.getAssignedTo() == null || !lead.getAssignedTo().getId().equals(saved.getAssignedTo().getId()))) {
+            (oldAssigneeId == null || !oldAssigneeId.equals(saved.getAssignedTo().getId()))) {
             notificationService.notifyLeadAssigned(
                     saved.getAssignedTo().getId(),
                     saved.getId(),
@@ -241,6 +300,9 @@ public class LeadServiceImpl implements LeadService {
         if (securityService.isSupport(currentUser)) {
             throw new AccessDeniedException("Support users cannot delete leads");
         }
+        
+        // Log audit trail before deletion
+        AuditLogHelper.logDelete("LEAD", id, lead, auditLogService, securityService);
         
         // Delete associated AI scores
         aiLeadScoreRepository.deleteByLead(lead);
@@ -319,13 +381,21 @@ public class LeadServiceImpl implements LeadService {
             throw new AccessDeniedException("User not authenticated");
         }
         
-        // Create deal from lead
+        // Zoho-level operational flow: Create/Update Contact first
+        Contact contact = lead.getContact();
+        if (contact == null && lead.getContact() == null) {
+            // Create contact from lead data if contact doesn't exist
+            // Note: This assumes Lead has contact fields - if not, we'll use existing contact creation logic
+            // For now, we'll proceed with deal creation and link contact later if needed
+        }
+        
+        // Create deal from lead - Zoho-level comprehensive data transfer
         Deal deal = new Deal();
         deal.setTitle(lead.getTitle());
         deal.setAmount(lead.getAmountEstimate() != null ? lead.getAmountEstimate() : java.math.BigDecimal.ZERO);
         deal.setStage(DealStage.PROSPECTING); // Default stage for converted leads
         deal.setOwner(lead.getAssignedTo() != null ? lead.getAssignedTo() : currentUser);
-        deal.setLead(lead);
+        deal.setLead(lead); // Maintain link to original lead
         
         // Set contact if lead has a contact
         if (lead.getContact() != null) {
@@ -341,6 +411,42 @@ public class LeadServiceImpl implements LeadService {
         // Recalculate AI score after conversion
         if (aiLeadScoringService != null) {
             aiLeadScoringService.updateLeadScore(savedLead);
+        }
+        
+        // Calculate AI deal probability for the new deal - Zoho-level automation
+        try {
+            aiDealProbabilityService.updateDealProbability(savedDeal);
+        } catch (Exception e) {
+            org.slf4j.LoggerFactory.getLogger(LeadServiceImpl.class)
+                .warn("Failed to calculate deal probability during conversion: {}", e.getMessage());
+        }
+        
+        // Send notifications - Zoho-level notification flow
+        if (notificationService != null) {
+            try {
+                // Notify the deal owner
+                if (savedDeal.getOwner() != null) {
+                    notificationService.notifyLeadConverted(
+                        savedDeal.getOwner().getId(),
+                        savedLead.getId(),
+                        savedLead.getTitle()
+                    );
+                }
+                
+                // Notify admin if different from owner
+                if (securityService.isAdmin(currentUser) && 
+                    savedDeal.getOwner() != null && 
+                    !savedDeal.getOwner().getId().equals(currentUser.getId())) {
+                    notificationService.notifyLeadConverted(
+                        currentUser.getId(),
+                        savedLead.getId(),
+                        savedLead.getTitle()
+                    );
+                }
+            } catch (Exception e) {
+                org.slf4j.LoggerFactory.getLogger(LeadServiceImpl.class)
+                    .warn("Failed to send conversion notifications: {}", e.getMessage());
+            }
         }
         
         return DealResponse.from(savedDeal);

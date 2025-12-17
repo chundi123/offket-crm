@@ -77,6 +77,21 @@ export const fetchUserDashboard = createAsyncThunk(
   }
 )
 
+export const fetchSuperAdminDashboard = createAsyncThunk(
+  'dashboard/fetchSuperAdmin',
+  async (_, { rejectWithValue }) => {
+    try {
+      const response = await dashboardApi.getSuperAdmin()
+      if (response.data) {
+        return { superAdmin: response.data }
+      }
+      return { superAdmin: {} }
+    } catch (error) {
+      return rejectWithValue(error.response?.data || error.message)
+    }
+  }
+)
+
 const dashboardSlice = createSlice({
   name: 'dashboard',
   initialState,
@@ -154,6 +169,19 @@ const dashboardSlice = createSlice({
         state.data = { ...state.data, ...action.payload }
       })
       .addCase(fetchUserDashboard.rejected, (state, action) => {
+        state.loading = false
+        state.error = action.payload
+      })
+      // Super Admin dashboard
+      .addCase(fetchSuperAdminDashboard.pending, (state) => {
+        state.loading = true
+        state.error = null
+      })
+      .addCase(fetchSuperAdminDashboard.fulfilled, (state, action) => {
+        state.loading = false
+        state.data = { ...state.data, ...action.payload }
+      })
+      .addCase(fetchSuperAdminDashboard.rejected, (state, action) => {
         state.loading = false
         state.error = action.payload
       })

@@ -15,6 +15,11 @@ public interface SecurityService {
     boolean isAdmin();
     
     /**
+     * Check if the current user has super admin role
+     */
+    boolean isSuperAdmin();
+    
+    /**
      * Check if the current user has sales role
      */
     boolean isSales();
@@ -87,4 +92,30 @@ public interface SecurityService {
      * Check if a lead is convertible by the current user
      */
     boolean canConvertLead(Long leadId);
+    
+    /**
+     * Get the admin ID for the current user's context
+     * - For ADMIN users: returns their own ID
+     * - For SALES/SUPPORT users: returns their parent_admin_id
+     * - For SUPER_ADMIN: returns null (can access all)
+     */
+    Long getAdminContextId();
+    
+    /**
+     * Get the admin ID for a given user
+     * - For ADMIN users: returns their own ID
+     * - For SALES/SUPPORT users: returns their parent_admin_id
+     */
+    Long getAdminContextId(User user);
+    
+    /**
+     * Check if current user can access data belonging to a specific admin context
+     */
+    boolean canAccessAdminContext(Long adminId);
+    
+    /**
+     * Get all user IDs that belong to the current admin context
+     * Returns list of user IDs including the admin and all their sales/support users
+     */
+    java.util.List<Long> getAdminContextUserIds();
 }

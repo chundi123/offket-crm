@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchLeads, createLead, updateLead, deleteLead, convertLead } from '../../store/slices/leadSlice';
 import { canPerformOperation, canConvertLead } from '../../utils/permissions';
 import Layout from '../../components/layout/Layout';
+import axiosInstance from '../../api/axiosInstance';
 import Button from '../../components/ui/Button';
 import SearchBar from '../../components/ui/SearchBar';
 import DataTable from '../../components/ui/DataTable';
@@ -69,6 +70,8 @@ const LeadsPage = () => {
   const [showBulkActions, setShowBulkActions] = useState(false);
   const [showConvertModal, setShowConvertModal] = useState(false);
   const [leadToConvert, setLeadToConvert] = useState(null);
+  const [salesUsers, setSalesUsers] = useState([]);
+  const [loadingSalesUsers, setLoadingSalesUsers] = useState(false);
 
   const { register, handleSubmit, formState: { errors }, reset, setValue } = useForm();
 
@@ -136,6 +139,25 @@ const LeadsPage = () => {
     }
   };
 
+  // Fetch sales users for assign dropdown (admin only)
+  useEffect(() => {
+    if (isAdmin) {
+      const fetchSalesUsers = async () => {
+        setLoadingSalesUsers(true);
+        try {
+          const response = await axiosInstance.get('/users/by-role/SALES');
+          setSalesUsers(response.data || []);
+        } catch (error) {
+          console.error('Failed to fetch sales users:', error);
+          setSalesUsers([]);
+        } finally {
+          setLoadingSalesUsers(false);
+        }
+      };
+      fetchSalesUsers();
+    }
+  }, [isAdmin]);
+
   const handleEditLead = (lead) => {
     setSelectedLead(lead);
     setValue('name', lead.name || '');
@@ -146,6 +168,7 @@ const LeadsPage = () => {
     setValue('amountEstimate', lead.amountEstimate || '');
     setValue('status', lead.status || 'New');
     setValue('source', lead.source || '');
+    setValue('assignedToId', lead.assignedTo?.id || lead.assignedToId || '');
     setShowEditModal(true);
   };
 
@@ -839,6 +862,29 @@ const LeadsPage = () => {
                     <option value="Other">Other</option>
                   </select>
                 </div>
+                {/* Assign to Sales Person (Admin only) */}
+                {isAdmin && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                      Assign To (Sales Person)
+                    </label>
+                    <select
+                      {...register('assignedToId')}
+                      className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                      disabled={loadingSalesUsers}
+                    >
+                      <option value="">Unassigned</option>
+                      {salesUsers.map((salesUser) => (
+                        <option key={salesUser.id} value={salesUser.id}>
+                          {salesUser.username} ({salesUser.email})
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      Admin can reassign leads to any sales person
+                    </p>
+                  </div>
+                )}
               </div>
               <div className="flex justify-end space-x-3 pt-4 border-t border-gray-200 dark:border-gray-700">
                 <Button

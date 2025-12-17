@@ -5,46 +5,42 @@ DELIMITER $$
 
 CREATE PROCEDURE IF NOT EXISTS fix_token_blacklist_expiry_date()
 BEGIN
-    DECLARE column_exists INT DEFAULT 0;
-    DECLARE column_name_var VARCHAR(64);
+    DECLARE expiry_date_exists INT DEFAULT 0;
+    DECLARE expires_at_exists INT DEFAULT 0;
     
     -- Check if expiry_date column exists
-    SELECT COUNT(*) INTO column_exists
+    SELECT COUNT(*) INTO expiry_date_exists
     FROM information_schema.columns
     WHERE table_schema = DATABASE()
     AND table_name = 'token_blacklist'
     AND column_name = 'expiry_date';
     
     -- Check if expires_at column exists (wrong name)
-    SELECT COUNT(*) INTO column_exists
+    SELECT COUNT(*) INTO expires_at_exists
     FROM information_schema.columns
     WHERE table_schema = DATABASE()
     AND table_name = 'token_blacklist'
     AND column_name = 'expires_at';
     
-    IF column_exists > 0 THEN
-        -- Rename expires_at to expiry_date if it exists
+    -- If expires_at exists but expiry_date doesn't, rename it
+    IF expires_at_exists > 0 AND expiry_date_exists = 0 THEN
         SET @sql = 'ALTER TABLE token_blacklist CHANGE COLUMN expires_at expiry_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP';
         PREPARE stmt FROM @sql;
         EXECUTE stmt;
         DEALLOCATE PREPARE stmt;
+    -- If expiry_date already exists, just ensure it has the right properties
+    ELSEIF expiry_date_exists > 0 THEN
+        -- Modify existing column to ensure it has default value (safe to run multiple times)
+        SET @sql = 'ALTER TABLE token_blacklist MODIFY COLUMN expiry_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP';
+        PREPARE stmt FROM @sql;
+        EXECUTE stmt;
+        DEALLOCATE PREPARE stmt;
+    -- If neither exists, add expiry_date
     ELSE
-        -- Check if expiry_date exists but doesn't have default
-        SELECT COUNT(*) INTO column_exists
-        FROM information_schema.columns
-        WHERE table_schema = DATABASE()
-        AND table_name = 'token_blacklist'
-        AND column_name = 'expiry_date';
-        
-        IF column_exists = 0 THEN
-            -- Add expiry_date column if it doesn't exist
-            ALTER TABLE token_blacklist 
-            ADD COLUMN expiry_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
-        ELSE
-            -- Modify existing column to have default value
-            ALTER TABLE token_blacklist 
-            MODIFY COLUMN expiry_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP;
-        END IF;
+        SET @sql = 'ALTER TABLE token_blacklist ADD COLUMN expiry_date TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP';
+        PREPARE stmt FROM @sql;
+        EXECUTE stmt;
+        DEALLOCATE PREPARE stmt;
     END IF;
 END$$
 

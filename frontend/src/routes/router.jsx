@@ -100,15 +100,17 @@ const router = createBrowserRouter(
           {/* Reports route - Admin and Sales only */}
           <Route path="/reports" element={<ProtectedRoute allowedRoles={['ADMIN', 'SALE', 'SALES']}><ReportsPage /></ProtectedRoute>} errorElement={<ErrorBoundaryRoute />} />
           
-          {/* Admin routes - Admin only */}
+          {/* Super Admin route - SUPER_ADMIN only */}
+          <Route path="/dashboard/super-admin" element={<ProtectedRoute allowedRoles={['SUPER_ADMIN']}><SuperAdminDashboard /></ProtectedRoute>} errorElement={<ErrorBoundaryRoute />} />
+          
+          {/* Admin routes - Admin only (SUPER_ADMIN cannot access) */}
           <Route path="/admin" element={<AdminPage />} errorElement={<ErrorBoundaryRoute />}>
-            <Route path="dashboard" element={<AdminDashboard />} errorElement={<ErrorBoundaryRoute />} />
-            <Route path="users" element={<UsersPage />} errorElement={<ErrorBoundaryRoute />} />
-            <Route path="roles" element={<RolesPage />} errorElement={<ErrorBoundaryRoute />} />
-            <Route path="audit-logs" element={<AuditLogsPage />} errorElement={<ErrorBoundaryRoute />} />
-            <Route path="settings" element={<SettingsPage />} errorElement={<ErrorBoundaryRoute />} />
-            <Route path="super" element={<SuperAdminDashboard />} errorElement={<ErrorBoundaryRoute />} />
-            <Route path="manager" element={<ManagerDashboard />} errorElement={<ErrorBoundaryRoute />} />
+            <Route path="dashboard" element={<ProtectedRoute allowedRoles={['ADMIN']}><AdminDashboard /></ProtectedRoute>} errorElement={<ErrorBoundaryRoute />} />
+            <Route path="users" element={<ProtectedRoute allowedRoles={['ADMIN']}><UsersPage /></ProtectedRoute>} errorElement={<ErrorBoundaryRoute />} />
+            <Route path="roles" element={<ProtectedRoute allowedRoles={['ADMIN']}><RolesPage /></ProtectedRoute>} errorElement={<ErrorBoundaryRoute />} />
+            <Route path="audit-logs" element={<ProtectedRoute allowedRoles={['ADMIN']}><AuditLogsPage /></ProtectedRoute>} errorElement={<ErrorBoundaryRoute />} />
+            <Route path="settings" element={<ProtectedRoute allowedRoles={['ADMIN']}><SettingsPage /></ProtectedRoute>} errorElement={<ErrorBoundaryRoute />} />
+            <Route path="manager" element={<ProtectedRoute allowedRoles={['ADMIN']}><ManagerDashboard /></ProtectedRoute>} errorElement={<ErrorBoundaryRoute />} />
           </Route>
         </Route>
       </Route>

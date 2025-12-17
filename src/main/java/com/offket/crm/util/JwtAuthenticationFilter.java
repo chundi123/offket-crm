@@ -86,24 +86,31 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (token != null && username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
 
                 // load user details from DB (this gives us the canonical authorities)
-                UserDetails userDetails = userDetailsService.loadUserByUsername(username);
+                try {
+                    UserDetails userDetails = userDetailsService.loadUserByUsername(username);
 
-                if (jwtUtil.validateToken(token, userDetails)) {
-                    // Use authorities from userDetails (safer than constructing from token claim)
-                    UsernamePasswordAuthenticationToken authToken =
-                            new UsernamePasswordAuthenticationToken(
-                                    userDetails,
-                                    null,
-                                    userDetails.getAuthorities()
-                            );
+                    if (jwtUtil.validateToken(token, userDetails)) {
+                        // Use authorities from userDetails (safer than constructing from token claim)
+                        UsernamePasswordAuthenticationToken authToken =
+                                new UsernamePasswordAuthenticationToken(
+                                        userDetails,
+                                        null,
+                                        userDetails.getAuthorities()
+                                );
 
-                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                    SecurityContextHolder.getContext().setAuthentication(authToken);
+                        authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                        SecurityContextHolder.getContext().setAuthentication(authToken);
 
-                    // Debug log to help diagnose authorization issues
-                    log.info("Authenticated user '{}' with authorities={}", username, userDetails.getAuthorities());
-                } else {
-                    log.warn("Token validation failed for user: {}", username);
+                        // Debug log to help diagnose authorization issues
+                        log.info("Authenticated user '{}' with authorities={}", username, userDetails.getAuthorities());
+                    } else {
+                        log.warn("Token validation failed for user: {}", username);
+                    }
+                } catch (org.springframework.security.core.userdetails.UsernameNotFoundException e) {
+                    // User not found - token might be for a deleted user
+                    // Clear the token and let the request continue (will be rejected as unauthenticated)
+                    log.warn("User '{}' from token not found in database. Token may be invalid or user was deleted.", username);
+                    // Don't set authentication - request will be treated as unauthenticated
                 }
             } else if (token != null && username != null) {
                 // Authentication already exists, log it for debugging
